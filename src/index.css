@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-brand-primary: 158 27 50;
+    --color-brand-primary-hover: 128 20 39;
+    --color-brand-secondary: 30 41 59;
+    --color-brand-accent: 217 119 6;
+
+    --color-surface-base: 248 250 252;
+    --color-surface-elevated: 255 255 255;
+    --color-surface-muted: 241 245 249;
+
+    --color-ink-primary: 15 23 42;
+    --color-ink-secondary: 71 85 105;
+    --color-ink-muted: 100 116 139;
+  }
+
+  .dark {
+    --color-brand-primary: 225 49 78;
+    --color-brand-primary-hover: 244 63 94;
+    --color-brand-secondary: 148 163 184;
+    --color-brand-accent: 245 158 11;
+
+    --color-surface-base: 9 13 22;
+    --color-surface-elevated: 17 24 39;
+    --color-surface-muted: 30 41 59;
+
+    --color-ink-primary: 248 250 252;
+    --color-ink-secondary: 203 213 225;
+    --color-ink-muted: 148 163 184;
+  }
+
+  html {
+    font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: rgb(var(--color-surface-base));
+    color: rgb(var(--color-ink-primary));
+    transition: background-color 280ms ease, color 280ms ease;
+  }
+}
+
+@layer utilities {
+  .theme-transition {
+    transition-property: background-color, border-color, color, fill, stroke, box-shadow;
+    transition-duration: 280ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
