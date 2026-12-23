@@ -1,0 +1,61 @@
+/**
+ * Complete OpenAPI 3.0.3 Endpoint Map for CampusFix Backend (/api/v1)
+ */
+export const API_ENDPOINTS = {
+  HEALTH: '/api/health/',
+  AUTH: {
+    REGISTER: '/auth/register/',
+    LOGIN: '/auth/login/',
+    REFRESH: '/auth/token/refresh/',
+    LOGOUT: '/auth/logout/',
+    ME: '/auth/me/',
+    CHANGE_PASSWORD: '/auth/change-password/',
+  },
+  USERS: {
+    LIST: '/users/',
+    DETAIL: (id) => `/users/${id}/`,
+    UPDATE: (id) => `/users/${id}/update/`,
+    ROLE: (id) => `/users/${id}/role/`,
+    STATUS: (id) => `/users/${id}/status/`,
+  },
+  MASTERDATA: {
+    DEPARTMENTS: '/masterdata/departments/',
+    DEPARTMENT_DETAIL: (id) => `/masterdata/departments/${id}/`,
+    LOCATIONS: '/masterdata/locations/',
+    LOCATION_DETAIL: (id) => `/masterdata/locations/${id}/`,
+    CATEGORIES: '/masterdata/categories/',
+    CATEGORY_DETAIL: (id) => `/masterdata/categories/${id}/`,
+  },
+  TICKETS: {
+    CREATE: '/tickets/',
+    MY: '/tickets/my/',
+    QUEUE: '/tickets/queue/',
+    COMMON_AREA: '/tickets/common-area/',
+    ASSIGNEES: '/tickets/assignees/',
+    CHECK_DUPLICATES: '/tickets/check-duplicates/',
+    DETAIL: (id) => `/tickets/${id}/`,
+    ASSIGN: (id) => `/tickets/${id}/assign/`,
+    STATUS: (id) => `/tickets/${id}/status/`,
+    TRIAGE: (id) => `/tickets/${id}/triage/`,
+    COMMENTS: (id) => `/tickets/${id}/comments/`,
+    FEEDBACK: (id) => `/tickets/${id}/feedback/`,
+    ESCALATE: (id) => `/tickets/${id}/escalate/`,
+    UPVOTE: (id) => `/tickets/${id}/upvote/`,
+    ATTACHMENTS: (id) => `/tickets/${id}/attachments/`,
+    ATTACHMENT_DOWNLOAD: (attachmentId) => `/tickets/attachments/${attachmentId}/download/`,
+    ATTACHMENT_DELETE: (attachmentId) => `/tickets/attachments/${attachmentId}/`,
+    SLA_POLICIES: '/tickets/sla-policies/',
+    SLA_POLICY_DETAIL: (id) => `/tickets/sla-policies/${id}/`,
+  },
+  NOTIFICATIONS: {
+    LIST: '/notifications/',
+    UNREAD_COUNT: '/notifications/unread-count/',
+    MARK_READ: (id) => `/notifications/${id}/read/`,
+    MARK_ALL_READ: '/notifications/mark-all-read/',
+  },
+  ANALYTICS: {
+    SUMMARY: '/analytics/summary/',
+    DEPARTMENTS: '/analytics/departments/',
+    TECHNICIANS: '/analytics/technicians/',
+  },
+};

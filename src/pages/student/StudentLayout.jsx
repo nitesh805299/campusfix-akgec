@@ -1,79 +1,66 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import {
-  Activity,
+  ArrowBigUp,
   Bell,
   FolderKanban,
-  History,
   LayoutDashboard,
   ListChecks,
   PlusCircle,
-  Star,
   UserCircle,
 } from 'lucide-react';
 import PortalShell from '@/components/layout/PortalShell';
 import { usePortalData } from '@/context/PortalDataContext';
 
-const PAGE_TITLES = {
+const TITLES = {
   '/student': {
-    title: 'Student Dashboard',
-    subtitle: 'Track campus maintenance requests & submit new issues at AKGEC',
+    title: 'Student Overview',
+    subtitle: 'Your submitted campus tickets, SLA status & resolution metrics',
   },
   '/student/register': {
     title: 'Register New Complaint',
-    subtitle: 'Log an electrical, IT, plumbing, HVAC, or hostel issue with duplicate check',
-  },
-  '/student/categories': {
-    title: 'Complaint Categories',
-    subtitle: 'Explore official AKGEC maintenance wings & SLA resolution targets',
+    subtitle: 'Submit facility issues with duplicate detection & evidence upload',
   },
   '/student/complaints': {
     title: 'My Complaints',
-    subtitle: 'Filter and manage all complaints submitted from your AKGEC account',
+    subtitle: 'Track activity timeline, comment, escalate, close, reopen & rate',
   },
-  '/student/tracking': {
-    title: 'Complaint Status Tracking',
-    subtitle: 'Real-time step-by-step progress timeline & technician updates',
+  '/student/common-area': {
+    title: 'Common-Area Issues',
+    subtitle: 'Upvote shared campus issues to prioritize maintenance',
   },
-  '/student/history': {
-    title: 'Complaint History',
-    subtitle: 'Archive of resolved and closed campus maintenance tickets',
-  },
-  '/student/feedback': {
-    title: 'Feedback and Ratings',
-    subtitle: 'Rate resolved maintenance work to help improve AKGEC campus services',
+  '/student/categories': {
+    title: 'Complaint Categories',
+    subtitle: 'Browse active maintenance categories and department ownership',
   },
   '/student/notifications': {
     title: 'Notifications',
-    subtitle: 'Status transitions, technician assignments, and resolution alerts',
+    subtitle: 'Real-time updates on ticket assignments, status changes & comments',
   },
   '/student/profile': {
-    title: 'Student Profile',
-    subtitle: 'Manage your AKGEC roll details, mobile number, and account password',
+    title: 'Profile & Security',
+    subtitle: 'Manage your display photo, avatar, name, phone & password',
   },
 };
 
 export default function StudentLayout() {
   const { pathname } = useLocation();
-  const { complaints, notifications } = usePortalData();
+  const { tickets, unreadCount } = usePortalData();
 
-  const unreadCount = notifications.student.filter((n) => !n.read).length;
-  const activeCount = complaints.filter(
-    (c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED'
+  const activeCount = tickets.filter(
+    (t) => !['RESOLVED', 'CLOSED'].includes(t.status)
   ).length;
 
   const navItems = [
-    { to: '/student', end: true, label: 'Student Dashboard', icon: LayoutDashboard },
-    { to: '/student/register', label: 'Register Complaint', icon: PlusCircle },
-    { to: '/student/categories', label: 'Complaint Categories', icon: FolderKanban },
+    { to: '/student', end: true, label: 'Overview', icon: LayoutDashboard },
+    { to: '/student/register', label: 'New Complaint', icon: PlusCircle },
     { to: '/student/complaints', label: 'My Complaints', icon: ListChecks, badge: activeCount || null },
-    { to: '/student/tracking', label: 'Status Tracking', icon: Activity },
-    { to: '/student/history', label: 'Complaint History', icon: History },
-    { to: '/student/feedback', label: 'Feedback & Ratings', icon: Star },
+    { to: '/student/common-area', label: 'Common Area', icon: ArrowBigUp },
+    { to: '/student/categories', label: 'Categories', icon: FolderKanban },
     { to: '/student/notifications', label: 'Notifications', icon: Bell, badge: unreadCount || null },
-    { to: '/student/profile', label: 'Student Profile', icon: UserCircle },
+    { to: '/student/profile', label: 'Profile', icon: UserCircle },
   ];
 
-  const meta = PAGE_TITLES[pathname] || PAGE_TITLES['/student'];
+  const meta = TITLES[pathname] || TITLES['/student'];
 
   return (
     <PortalShell

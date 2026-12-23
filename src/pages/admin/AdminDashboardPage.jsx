@@ -1,11 +1,11 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   ClipboardList,
-  Clock3,
-  GraduationCap,
-  UserCheck,
+  Clock,
 } from 'lucide-react';
 import {
   Bar,
@@ -21,211 +21,183 @@ import {
 } from 'recharts';
 import StatCard from '@/components/dashboard/StatCard';
 import { PriorityBadge, StatusBadge } from '@/components/dashboard/StatusBadge';
+import TicketWorkbenchModal from '@/components/dashboard/TicketWorkbenchModal';
 import { usePortalData } from '@/context/PortalDataContext';
 
-const PIE_COLORS = ['#e1314e', '#f59e0b', '#0ea5e9', '#10b981', '#8b5cf6', '#64748b'];
+const PIE_COLORS = ['#9e1b32', '#f59e0b', '#0ea5e9', '#10b981', '#8b5cf6', '#71717a'];
 
 export default function AdminDashboardPage() {
-  const { students, complaints, categories, monthlyAnalytics } = usePortalData();
+  const { tickets, analyticsSummary, departmentAnalytics } = usePortalData();
+  const [activeId, setActiveId] = useState(null);
 
-  const totalStudents = students.length;
-  const totalComplaints = complaints.length;
-  const pendingComplaints = complaints.filter(
-    (c) => c.status !== 'RESOLVED' && c.status !== 'CLOSED'
-  ).length;
-  const resolvedComplaints = complaints.filter(
-    (c) => c.status === 'RESOLVED' || c.status === 'CLOSED'
-  ).length;
+  const summary = analyticsSummary || {
+    total_tickets: tickets.length,
+    active_tickets: tickets.filter((t) => !['RESOLVED', 'CLOSED'].includes(t.status)).length,
+    resolved_tickets: tickets.filter((t) => t.status === 'RESOLVED').length,
+    closed_tickets: tickets.filter((t) => t.status === 'CLOSED').length,
+    overdue_tickets: 0,
+    by_priority: {},
+  };
 
-  const categoryBreakdown = categories.map((cat) => ({
-    name: cat.name.split('&')[0].trim(),
-    value: complaints.filter((c) => c.categoryId === cat.id).length || 1,
+  const priorityData = Object.entries(summary.by_priority || {}).map(([name, value]) => ({
+    name,
+    value,
   }));
-
-  const unassigned = complaints.filter((c) => c.status === 'SUBMITTED');
 
   return (
     <div className="space-y-6">
-      {/* 4 Required KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          title="Total Students"
-          value={totalStudents}
-          subtitle={`${students.filter((s) => s.isActive).length} active AKGEC accounts`}
-          icon={GraduationCap}
-          accent="sky"
-          delay={0.02}
-        />
-        <StatCard
           title="Total Complaints"
-          value={totalComplaints}
-          subtitle="All-time campus tickets"
+          value={summary.total_tickets ?? 0}
+          subtitle="Campus-wide volume"
           icon={ClipboardList}
-          accent="primary"
-          delay={0.06}
         />
         <StatCard
-          title="Pending Complaints"
-          value={pendingComplaints}
-          subtitle={`${unassigned.length} awaiting assignment`}
-          icon={Clock3}
+          title="Active Queue"
+          value={summary.active_tickets ?? 0}
+          subtitle={`${tickets.filter((t) => t.status === 'SUBMITTED').length} unassigned`}
+          icon={Clock}
           accent="amber"
-          delay={0.1}
         />
         <StatCard
-          title="Resolved Complaints"
-          value={resolvedComplaints}
-          subtitle="92% within SLA window"
+          title="Overdue SLA"
+          value={summary.overdue_tickets ?? 0}
+          subtitle="Require escalation / triage"
+          icon={AlertTriangle}
+          accent="primary"
+        />
+        <StatCard
+          title="Resolved & Closed"
+          value={(summary.resolved_tickets ?? 0) + (summary.closed_tickets ?? 0)}
+          subtitle={`Avg ${Number(summary.avg_resolution_hours || 0).toFixed(1)}h`}
           icon={CheckCircle2}
           accent="emerald"
-          delay={0.14}
         />
       </div>
 
-      {/* Analytics Charts */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-5 shadow-soft-card backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/75 lg:col-span-2">
+        <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900/90 lg:col-span-2">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                Monthly Complaint Volume
+              <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+                Department Performance
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Submitted vs. resolved across AKGEC blocks
-              </p>
+              <p className="text-xs text-zinc-500">Active vs. resolved tickets across departments</p>
             </div>
             <Link
               to="/admin/reports"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:underline dark:text-rose-300"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:underline dark:text-rose-400"
             >
-              <span>Full reports</span>
+              <span>Full Analytics</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
-          <div className="h-64 w-full">
+          <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlyAnalytics} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} />
-                <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
+              <BarChart data={departmentAnalytics}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(113,113,122,0.2)" />
+                <XAxis dataKey="department_code" tick={{ fontSize: 11, fill: '#71717a' }} />
+                <YAxis tick={{ fontSize: 11, fill: '#71717a' }} allowDecimals={false} />
                 <Tooltip
                   contentStyle={{
-                    borderRadius: '12px',
-                    border: '1px solid rgba(148,163,184,0.25)',
-                    backgroundColor: 'rgba(15,23,42,0.92)',
-                    color: '#f8fafc',
+                    borderRadius: '8px',
+                    border: '1px solid #27272a',
+                    backgroundColor: '#09090b',
+                    color: '#fafafa',
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="submitted" name="Submitted" fill="#e1314e" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="resolved" name="Resolved" fill="#10b981" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="active_tickets" name="Active" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="resolved_tickets" name="Resolved" fill="#10b981" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-5 shadow-soft-card backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/75">
-          <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-            Category Split
+        <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900/90">
+          <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+            Priority Mix
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Distribution by maintenance wing
-          </p>
+          <p className="text-xs text-zinc-500">Distribution by severity</p>
           <div className="mt-2 h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={categoryBreakdown}
+                  data={priorityData.length ? priorityData : [{ name: 'None', value: 1 }]}
                   dataKey="value"
                   nameKey="name"
                   innerRadius={45}
-                  outerRadius={75}
+                  outerRadius={72}
                   paddingAngle={4}
                 >
-                  {categoryBreakdown.map((_, idx) => (
+                  {(priorityData.length ? priorityData : [{ name: 'None', value: 1 }]).map((_, idx) => (
                     <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                   ))}
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    borderRadius: '12px',
-                    border: '1px solid rgba(148,163,184,0.25)',
-                    backgroundColor: 'rgba(15,23,42,0.92)',
-                    color: '#f8fafc',
+                    borderRadius: '8px',
+                    border: '1px solid #27272a',
+                    backgroundColor: '#09090b',
+                    color: '#fafafa',
                     fontSize: '12px',
                   }}
                 />
               </PieChart>
             </ResponsiveContainer>
           </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {categoryBreakdown.slice(0, 4).map((c, idx) => (
-              <span
-                key={c.name}
-                className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300"
-              >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
-                />
-                {c.name}
-              </span>
-            ))}
-          </div>
         </div>
       </div>
 
-      {/* Unassigned Complaints Quick Queue */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white/85 p-5 shadow-soft-card backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/75">
+      <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900/90">
         <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-              Complaints Awaiting Assignment
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              High-priority issues needing immediate technician dispatch
-            </p>
-          </div>
+          <h2 className="font-display text-sm font-bold text-zinc-950 dark:text-white">
+            Latest Tickets
+          </h2>
           <Link
-            to="/admin/assign"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-primary px-3.5 py-2 text-xs font-semibold text-white"
+            to="/admin/queue"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:underline dark:text-rose-400"
           >
-            <UserCheck className="h-3.5 w-3.5" />
-            <span>Assign Queue</span>
+            <span>Open Full Queue</span>
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
-        <div className="space-y-3">
-          {(unassigned.length > 0 ? unassigned : complaints.slice(0, 3)).map((t) => (
-            <div
+        <div className="space-y-2.5">
+          {tickets.slice(0, 5).map((t) => (
+            <button
               key={t.id}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200/70 bg-slate-50/70 p-4 dark:border-white/10 dark:bg-white/5 sm:flex-row sm:items-center"
+              type="button"
+              onClick={() => setActiveId(t.id)}
+              className="flex w-full flex-col justify-between gap-2 rounded-lg border border-zinc-200 p-3.5 text-left transition hover:border-brand-primary dark:border-zinc-800 dark:hover:border-rose-500/60 sm:flex-row sm:items-center"
             >
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-brand-primary dark:text-rose-300">
-                    {t.id}
+                  <span className="font-mono text-xs font-semibold text-brand-primary dark:text-rose-400">
+                    {t.ticket_code || t.id}
                   </span>
                   <PriorityBadge priority={t.priority} />
                   <StatusBadge status={t.status} />
                 </div>
-                <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
-                  {t.title}
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {t.studentName} · {t.locationLabel}
+                <p className="mt-1 text-xs font-semibold text-zinc-900 dark:text-white">{t.title}</p>
+                <p className="text-[11px] text-zinc-500">
+                  {t.locationLabel || t.location_name} · Assignee: {t.assigneeName || 'Unassigned'}
                 </p>
               </div>
-              <Link
-                to="/admin/assign"
-                className="shrink-0 rounded-xl border border-slate-300/80 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-white dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
-              >
-                {t.assigneeName ? `Assigned: ${t.assigneeName}` : 'Assign Staff'}
-              </Link>
-            </div>
+              <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                Triage / Assign →
+              </span>
+            </button>
           ))}
         </div>
       </div>
+
+      <TicketWorkbenchModal
+        ticketId={activeId}
+        isOpen={Boolean(activeId)}
+        onClose={() => setActiveId(null)}
+      />
     </div>
   );
 }

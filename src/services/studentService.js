@@ -1,16 +1,9 @@
-import apiClient from './apiClient';
+import { authApi } from '@/backend';
 
-/**
- * Student Profile & Account API Service
- * Aligned with friend's Postman Collection (/auth/me/, /auth/change-password/)
- */
 export const studentService = {
-  getProfile: () => apiClient.get('/auth/me/'),
+  getProfile: () => authApi.getMe(),
   updateProfile: ({ fullName, phone }) =>
-    apiClient.patch('/auth/me/', { full_name: fullName, phone }),
+    authApi.updateMe({ full_name: fullName, phone }),
   changePassword: ({ oldPassword, newPassword }) =>
-    apiClient.post('/auth/change-password/', {
-      old_password: oldPassword,
-      new_password: newPassword,
-    }),
+    authApi.changePassword({ old_password: oldPassword, new_password: newPassword }),
 };

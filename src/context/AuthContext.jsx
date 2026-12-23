@@ -1,142 +1,183 @@
-import { createContext, useContext, useState } from 'react';
-import { ROLES } from '@/config/college';
-import { authApiService } from '@/services/authService';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { ROLES, mapBackendUserTypeToRole } from '@/config/college';
+import { authApi, clearTokens, getAccessToken } from '@/backend';
 
-/**
- * AuthContext manages authenticated user state and UI verification flows.
- *
- * IMPORTANT SECURITY RULES:
- * - Never rely on localStorage role values as authorization.
- * - Admin & Management accounts cannot be created through public signup.
- * - Real role claims MUST come from the backend (/auth/login/ & /auth/me/).
- * - `enterPreviewPortal` exists strictly in React memory for UI previewing
- *   when the friend's local backend is offline; it never persists roles to localStorage.
- */
 const AuthContext = createContext(null);
 
 const PREVIEW_PERSONAS = {
   [ROLES.STUDENT]: {
-    id: 'stu-1',
+    id: 'preview-student',
+    full_name: 'Aarav Sharma',
     fullName: 'Aarav Sharma',
-    email: 'aarav.2310045@akgec.ac.in',
-    role: ROLES.STUDENT,
-    isVerified: true,
-    isPreviewSession: true,
-    universityRollNo: '2300270100045',
-    studentRollNo: 'AKGEC23045',
-    department: 'Computer Science & Engineering (CSE)',
-    currentYear: '3rd Year',
-    currentSemester: '5th Semester',
+    employee_student_id: 'AKGEC23045',
     phone: '9876543210',
-  },
-  [ROLES.ADMIN]: {
-    id: 'admin-1',
-    fullName: 'Dr. S. K. Gupta (Campus Admin)',
-    email: 'campusfix.admin@akgec.ac.in',
-    role: ROLES.ADMIN,
-    isVerified: true,
+    user_type: 'STUDENT',
+    role: ROLES.STUDENT,
     isPreviewSession: true,
-    employeeId: 'ADM-AKGEC-01',
-    department: 'Central Estate & Administration',
-    phone: '9810000101',
   },
   [ROLES.MANAGEMENT]: {
-    id: 'staff-1',
-    fullName: 'Rajesh Kumar (Maintenance Lead)',
-    email: 'rajesh.elect@akgec.ac.in',
-    role: ROLES.MANAGEMENT,
-    isVerified: true,
-    isPreviewSession: true,
-    employeeId: 'EMP-EL-104',
-    department: 'Electrical Maintenance',
+    id: 'preview-tech',
+    full_name: 'Rajesh Kumar',
+    fullName: 'Rajesh Kumar',
+    employee_student_id: 'TECH104',
     phone: '9810445566',
+    user_type: 'TECHNICIAN',
+    role: ROLES.MANAGEMENT,
+    isPreviewSession: true,
+  },
+  [ROLES.COORDINATOR]: {
+    id: 'preview-coord',
+    full_name: 'Prof. Vivek Verma',
+    fullName: 'Prof. Vivek Verma',
+    employee_student_id: 'COORD201',
+    phone: '9811223344',
+    user_type: 'DEPARTMENT_COORDINATOR',
+    role: ROLES.COORDINATOR,
+    isPreviewSession: true,
+  },
+  [ROLES.ADMIN]: {
+    id: 'preview-admin',
+    full_name: 'Dr. S. K. Gupta',
+    fullName: 'Dr. S. K. Gupta',
+    employee_student_id: 'ADMIN01',
+    phone: '9810000101',
+    user_type: 'CAMPUS_ADMIN',
+    role: ROLES.ADMIN,
+    isPreviewSession: true,
   },
 };
 
+export function normalizeUserObject(apiUser, isPreview = false) {
+  if (!apiUser) return null;
+  const userType = apiUser.user_type || 'STUDENT';
+  return {
+    ...apiUser,
+    id: apiUser.id,
+    full_name: apiUser.full_name || apiUser.fullName || 'AKGEC Member',
+    fullName: apiUser.full_name || apiUser.fullName || 'AKGEC Member',
+    employee_student_id: apiUser.employee_student_id || '',
+    phone: apiUser.phone || '',
+    user_type: userType,
+    role: mapBackendUserTypeToRole(userType, Boolean(apiUser.is_superuser)),
+    isPreviewSession: isPreview,
+  };
+}
+
 export function getDefaultRouteForRole(role) {
   if (role === ROLES.ADMIN) return '/admin';
-  if (role === ROLES.MANAGEMENT) return '/management';
+  if (role === ROLES.COORDINATOR) return '/coordinator';
+  if (role === ROLES.MANAGEMENT || role === ROLES.STAFF || role === ROLES.TECHNICIAN) {
+    return '/management';
+  }
   return '/student';
 }
 
 export function AuthProvider({ children }) {
-  // Strictly in-memory session state (never reading role from localStorage)
   const [user, setUser] = useState(null);
-  const [pendingVerification, setPendingVerification] = useState(null);
+  const [bootstrapping, setBootstrapping] = useState(true);
   const [backendConnected, setBackendConnected] = useState(false);
 
-  const startPendingVerification = ({ email, fullName, source = 'email_signup' }) => {
-    setPendingVerification({
-      email,
-      fullName,
-      source,
-      verified: false,
-      createdAt: new Date().toISOString(),
-    });
-  };
+  // Restore verified session from backend /auth/me/ if JWT token exists in sessionStorage
+  useEffect(() => {
+    let active = true;
+    async function restoreSession() {
+      const token = getAccessToken();
+      if (!token) {
+        if (active) setBootstrapping(false);
+        return;
+      }
+      try {
+        const profile = await authApi.getMe();
+        if (active) {
+          setUser(normalizeUserObject(profile, false));
+          setBackendConnected(true);
+        }
+      } catch {
+        clearTokens();
+        if (active) {
+          setUser(null);
+          setBackendConnected(false);
+        }
+      } finally {
+        if (active) setBootstrapping(false);
+      }
+    }
+    restoreSession();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const clearPendingVerification = () => {
-    setPendingVerification(null);
-  };
+  const loginWithBackend = useCallback(async ({ employee_student_id, password }) => {
+    const res = await authApi.login({ employee_student_id, password });
+    const normalized = normalizeUserObject(res.user, false);
+    setUser(normalized);
+    setBackendConnected(true);
+    return normalized;
+  }, []);
 
-  const setAuthenticatedUser = (verifiedUser, isLiveBackend = true) => {
-    setUser(verifiedUser);
-    setBackendConnected(isLiveBackend);
-    setPendingVerification(null);
-  };
+  const registerAndLogin = useCallback(async ({ full_name, employee_student_id, phone, password }) => {
+    const regRes = await authApi.register({ full_name, employee_student_id, phone, password });
+    try {
+      const loginRes = await authApi.login({ employee_student_id, password });
+      const normalized = normalizeUserObject(loginRes.user, false);
+      setUser(normalized);
+      setBackendConnected(true);
+      return { user: normalized, autoLoggedIn: true, message: regRes.message };
+    } catch {
+      return { user: normalizeUserObject(regRes.user, false), autoLoggedIn: false, message: regRes.message };
+    }
+  }, []);
 
-  /**
-   * UI-only preview login (when backend :4000 is offline) — stored solely in React state.
-   */
-  const enterPreviewPortal = (role) => {
+  const enterPreviewPortal = useCallback((role) => {
     const persona = PREVIEW_PERSONAS[role];
     if (!persona) return null;
+    clearTokens();
     setUser(persona);
     setBackendConnected(false);
     return persona;
-  };
+  }, []);
 
-  const updateCurrentUserProfile = ({ fullName, phone, avatarUrl, avatarType }) => {
+  const updateCurrentUserProfile = useCallback(({ fullName, phone, avatarUrl, avatarType }) => {
     setUser((prev) =>
       prev
         ? {
             ...prev,
-            ...(fullName !== undefined ? { fullName } : {}),
+            ...(fullName !== undefined ? { fullName, full_name: fullName } : {}),
             ...(phone !== undefined ? { phone } : {}),
             ...(avatarUrl !== undefined ? { avatarUrl } : {}),
             ...(avatarType !== undefined ? { avatarType } : {}),
           }
         : prev
     );
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       if (backendConnected) {
-        await authApiService.logout();
+        await authApi.logout();
+      } else {
+        clearTokens();
       }
     } catch {
-      // ignore logout network errors
+      clearTokens();
     } finally {
       setUser(null);
-      setPendingVerification(null);
       setBackendConnected(false);
     }
-  };
+  }, [backendConnected]);
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        setUser,
-        setAuthenticatedUser,
+        bootstrapping,
+        backendConnected,
+        loginWithBackend,
+        registerAndLogin,
         enterPreviewPortal,
         updateCurrentUserProfile,
-        pendingVerification,
-        startPendingVerification,
-        clearPendingVerification,
         logout,
-        backendConnected,
       }}
     >
       {children}

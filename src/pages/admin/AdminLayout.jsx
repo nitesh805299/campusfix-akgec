@@ -1,77 +1,76 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import {
+  ArrowBigUp,
   BarChart3,
   Bell,
   ClipboardList,
   FolderCog,
-  GraduationCap,
   LayoutDashboard,
-  Settings,
-  UserCheck,
-  UserCog,
+  ShieldCheck,
+  UserCircle,
+  Users,
 } from 'lucide-react';
 import PortalShell from '@/components/layout/PortalShell';
 import { usePortalData } from '@/context/PortalDataContext';
 
-const ADMIN_PAGE_TITLES = {
+const TITLES = {
   '/admin': {
-    title: 'Admin Dashboard',
-    subtitle: 'Central campus maintenance KPIs & operations overview for AKGEC',
+    title: 'Campus Admin Overview',
+    subtitle: 'Campus-wide ticket KPIs, department SLA metrics & operations',
   },
-  '/admin/students': {
-    title: 'Student Management',
-    subtitle: 'Verify & manage registered AKGEC student accounts',
+  '/admin/queue': {
+    title: 'Campus Ticket Queue',
+    subtitle: 'Triage, assign technicians, escalate & close resolved tickets',
   },
-  '/admin/staff': {
-    title: 'Management Staff Management',
-    subtitle: 'Manage technicians, supervisors, roles & active duty status',
+  '/admin/common-area': {
+    title: 'Common-Area Issues',
+    subtitle: 'Shared facility complaints prioritized by community upvotes',
   },
-  '/admin/complaints': {
-    title: 'Complaint Management',
-    subtitle: 'Monitor the full ticket queue filtered by priority & status',
+  '/admin/users': {
+    title: 'User Administration',
+    subtitle: 'Manage users, roles (Student/Faculty/Staff/Tech/Coordinator/Admin) & status',
   },
-  '/admin/categories': {
-    title: 'Complaint Categories & Locations',
-    subtitle: 'Configure AKGEC maintenance categories, SLAs & campus blocks',
+  '/admin/masterdata': {
+    title: 'Master Data',
+    subtitle: 'Manage AKGEC Departments, Campus Locations & Category hierarchy',
   },
-  '/admin/assign': {
-    title: 'Assign Complaints',
-    subtitle: 'Dispatch unassigned campus tickets to maintenance staff',
+  '/admin/sla': {
+    title: 'SLA Policies',
+    subtitle: 'Configure response & resolution hour targets by department and priority',
   },
   '/admin/reports': {
-    title: 'Reports and Analytics',
-    subtitle: 'Resolution velocity, SLA compliance & department workload insights',
-  },
-  '/admin/settings': {
-    title: 'System Settings',
-    subtitle: 'Single-college security policy, OAuth & API endpoint configuration',
+    title: 'Analytics & Reports',
+    subtitle: 'Department & technician SLA analytics with date filtering & CSV export',
   },
   '/admin/notifications': {
-    title: 'Admin Notifications',
-    subtitle: 'Critical escalations and SLA operational alerts',
+    title: 'Notifications',
+    subtitle: 'Campus-wide escalations and operational alerts',
+  },
+  '/admin/profile': {
+    title: 'Admin Profile',
+    subtitle: 'Manage your administrator profile & password',
   },
 };
 
 export default function AdminLayout() {
   const { pathname } = useLocation();
-  const { complaints, notifications } = usePortalData();
+  const { tickets, unreadCount } = usePortalData();
 
-  const unassignedCount = complaints.filter((c) => c.status === 'SUBMITTED').length;
-  const unreadCount = notifications.admin.filter((n) => !n.read).length;
+  const unassignedCount = tickets.filter((t) => t.status === 'SUBMITTED').length;
 
   const navItems = [
-    { to: '/admin', end: true, label: 'Admin Dashboard', icon: LayoutDashboard },
-    { to: '/admin/students', label: 'Student Management', icon: GraduationCap },
-    { to: '/admin/staff', label: 'Management Staff', icon: UserCog },
-    { to: '/admin/complaints', label: 'Complaint Management', icon: ClipboardList },
-    { to: '/admin/categories', label: 'Categories & Blocks', icon: FolderCog },
-    { to: '/admin/assign', label: 'Assign Complaints', icon: UserCheck, badge: unassignedCount || null },
-    { to: '/admin/reports', label: 'Reports & Analytics', icon: BarChart3 },
-    { to: '/admin/settings', label: 'System Settings', icon: Settings },
+    { to: '/admin', end: true, label: 'Overview', icon: LayoutDashboard },
+    { to: '/admin/queue', label: 'Ticket Queue', icon: ClipboardList, badge: unassignedCount || null },
+    { to: '/admin/common-area', label: 'Common Area', icon: ArrowBigUp },
+    { to: '/admin/users', label: 'Users & Roles', icon: Users },
+    { to: '/admin/masterdata', label: 'Master Data', icon: FolderCog },
+    { to: '/admin/sla', label: 'SLA Policies', icon: ShieldCheck },
+    { to: '/admin/reports', label: 'Analytics', icon: BarChart3 },
     { to: '/admin/notifications', label: 'Notifications', icon: Bell, badge: unreadCount || null },
+    { to: '/admin/profile', label: 'Profile', icon: UserCircle },
   ];
 
-  const meta = ADMIN_PAGE_TITLES[pathname] || ADMIN_PAGE_TITLES['/admin'];
+  const meta = TITLES[pathname] || TITLES['/admin'];
 
   return (
     <PortalShell

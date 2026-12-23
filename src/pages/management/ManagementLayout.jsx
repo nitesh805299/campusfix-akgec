@@ -1,65 +1,41 @@
 import { Outlet, useLocation } from 'react-router-dom';
-import {
-  Bell,
-  Camera,
-  ClipboardCheck,
-  Inbox,
-  LayoutDashboard,
-  MessageSquareHeart,
-  UserCircle,
-} from 'lucide-react';
+import { Bell, ClipboardCheck, LayoutDashboard, UserCircle } from 'lucide-react';
 import PortalShell from '@/components/layout/PortalShell';
 import { usePortalData } from '@/context/PortalDataContext';
 
-const MGMT_PAGE_TITLES = {
+const TITLES = {
   '/management': {
-    title: 'Management Dashboard',
-    subtitle: 'Technician dispatch summary, active jobs & completion SLA metrics',
+    title: 'Operations Dashboard',
+    subtitle: 'Assigned work orders, active repairs & resolution velocity',
   },
-  '/management/assigned': {
-    title: 'Assigned Complaints',
-    subtitle: 'All maintenance tickets assigned to your engineering wing',
-  },
-  '/management/new-tasks': {
-    title: 'New Tasks',
-    subtitle: 'Review newly dispatched complaints — Accept or Reject with reason',
-  },
-  '/management/progress': {
-    title: 'Work Progress & Completion Photos',
-    subtitle: 'Log repair notes, upload completion evidence & mark tickets resolved',
-  },
-  '/management/feedback': {
-    title: 'View Feedback',
-    subtitle: 'Student ratings and post-resolution service reviews',
+  '/management/queue': {
+    title: 'Assigned Ticket Queue',
+    subtitle: 'Update status (In Progress, On Hold, Resolved), add notes & upload photos',
   },
   '/management/notifications': {
     title: 'Notifications',
-    subtitle: 'New task assignments and student rating alerts',
+    subtitle: 'New assignments, reopen alerts & student feedback notifications',
   },
   '/management/profile': {
     title: 'Staff Profile',
-    subtitle: 'Manage technician contact info and password',
+    subtitle: 'Manage your profile details, avatar & password',
   },
 };
 
 export default function ManagementLayout() {
   const { pathname } = useLocation();
-  const { complaints, notifications } = usePortalData();
+  const { tickets, unreadCount } = usePortalData();
 
-  const newTasksCount = complaints.filter((c) => c.status === 'ASSIGNED').length;
-  const unreadCount = notifications.management.filter((n) => !n.read).length;
+  const assignedPending = tickets.filter((t) => t.status === 'ASSIGNED').length;
 
   const navItems = [
-    { to: '/management', end: true, label: 'Management Dashboard', icon: LayoutDashboard },
-    { to: '/management/assigned', label: 'Assigned Complaints', icon: ClipboardCheck },
-    { to: '/management/new-tasks', label: 'New Tasks', icon: Inbox, badge: newTasksCount || null },
-    { to: '/management/progress', label: 'Progress & Photos', icon: Camera },
-    { to: '/management/feedback', label: 'View Feedback', icon: MessageSquareHeart },
+    { to: '/management', end: true, label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/management/queue', label: 'Assigned Queue', icon: ClipboardCheck, badge: assignedPending || null },
     { to: '/management/notifications', label: 'Notifications', icon: Bell, badge: unreadCount || null },
     { to: '/management/profile', label: 'Profile', icon: UserCircle },
   ];
 
-  const meta = MGMT_PAGE_TITLES[pathname] || MGMT_PAGE_TITLES['/management'];
+  const meta = TITLES[pathname] || TITLES['/management'];
 
   return (
     <PortalShell

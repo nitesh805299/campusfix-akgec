@@ -21,12 +21,12 @@ export default function FormField({
   const isPassword = type === 'password';
   const inputType = isPassword ? (showPassword ? 'text' : 'password') : type;
 
-  const baseControlClasses = `w-full rounded-xl border bg-white/80 dark:bg-slate-950/60 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none transition-all duration-200 ${
+  const baseClasses = `w-full rounded-lg border bg-white dark:bg-zinc-900 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 outline-none transition ${
     Icon ? 'pl-10' : 'pl-3.5'
   } ${isPassword ? 'pr-10' : 'pr-3.5'} ${
     error
-      ? 'border-rose-500/80 ring-2 ring-rose-500/20 focus:border-rose-500'
-      : 'border-slate-300/80 dark:border-white/15 focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20'
+      ? 'border-rose-500 ring-2 ring-rose-500/15 focus:border-rose-500'
+      : 'border-zinc-300 dark:border-zinc-800 focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15'
   } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`;
 
   return (
@@ -34,19 +34,19 @@ export default function FormField({
       <div className="flex items-center justify-between gap-2">
         <label
           htmlFor={id}
-          className="block text-xs font-semibold tracking-wide text-slate-700 dark:text-slate-200"
+          className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
         >
           {label}
           {required && <span className="ml-0.5 text-rose-500">*</span>}
         </label>
         {hint && !error && (
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">{hint}</span>
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">{hint}</span>
         )}
       </div>
 
       <div className="relative">
         {Icon && (
-          <Icon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+          <Icon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
         )}
 
         {options ? (
@@ -57,14 +57,14 @@ export default function FormField({
             onChange={onChange}
             onBlur={onBlur}
             disabled={disabled}
-            className={baseControlClasses}
+            className={baseClasses}
           >
             <option value="">{placeholder || `Select ${label}`}</option>
             {options.map((opt) => {
               const optVal = typeof opt === 'string' ? opt : opt.value;
               const optLabel = typeof opt === 'string' ? opt : opt.label;
               return (
-                <option key={optVal} value={optVal} className="bg-white dark:bg-slate-900">
+                <option key={optVal} value={optVal}>
                   {optLabel}
                 </option>
               );
@@ -82,7 +82,7 @@ export default function FormField({
             autoComplete={autoComplete}
             disabled={disabled}
             aria-invalid={Boolean(error)}
-            className={baseControlClasses}
+            className={baseClasses}
           />
         )}
 
@@ -90,7 +90,7 @@ export default function FormField({
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:text-slate-700 dark:hover:text-slate-200"
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
             aria-label={showPassword ? 'Hide password' : 'Show password'}
           >
             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

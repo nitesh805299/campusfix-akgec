@@ -1,9 +1,7 @@
 import { useState } from 'react';
-import { FileText, Film, ImagePlus, Paperclip, Trash2, UploadCloud } from 'lucide-react';
+import { FileText, ImagePlus, Trash2, UploadCloud } from 'lucide-react';
+import { ATTACHMENT_RULES } from '@/backend';
 import { useToast } from '@/hooks/useToast';
-
-export const MAX_ATTACHMENT_SIZE_MB = 100;
-export const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_SIZE_MB * 1024 * 1024;
 
 export function formatFileSize(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
@@ -12,90 +10,12 @@ export function formatFileSize(bytes = 0) {
 }
 
 export function detectAttachmentKind(file) {
-  const mime = String(file?.type || '').toLowerCase();
+  const mime = String(file?.type || file?.file_type || '').toLowerCase();
   const name = String(file?.name || '').toLowerCase();
-  if (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/.test(name)) {
+  if (mime.startsWith('image/') || /\.(png|jpe?g|webp)$/.test(name)) {
     return 'image';
   }
-  if (mime.startsWith('video/') || /\.(mp4|mov|webm|mkv|avi|m4v)$/.test(name)) {
-    return 'video';
-  }
   return 'file';
-}
-
-export function AttachmentPreviewGrid({ attachments = [], onRemove = null }) {
-  if (!attachments || attachments.length === 0) return null;
-
-  return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {attachments.map((item) => (
-        <div
-          key={item.id}
-          className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white/80 p-3 dark:border-white/15 dark:bg-slate-950/60"
-        >
-          {item.kind === 'image' && item.previewUrl && (
-            <img
-              src={item.previewUrl}
-              alt={item.name}
-              className="mb-2.5 h-36 w-full rounded-xl object-cover"
-            />
-          )}
-
-          {item.kind === 'video' && item.previewUrl && (
-            <video
-              src={item.previewUrl}
-              controls
-              preload="metadata"
-              className="mb-2.5 h-36 w-full rounded-xl bg-black object-cover"
-            />
-          )}
-
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-primary/15 text-brand-primary dark:text-rose-300">
-                {item.kind === 'image' ? (
-                  <ImagePlus className="h-4 w-4" />
-                ) : item.kind === 'video' ? (
-                  <Film className="h-4 w-4" />
-                ) : (
-                  <FileText className="h-4 w-4" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
-                  {item.name}
-                </p>
-                <p className="text-[11px] uppercase text-slate-500 dark:text-slate-400">
-                  {item.kind} · {formatFileSize(item.size)}
-                </p>
-              </div>
-            </div>
-
-            {onRemove ? (
-              <button
-                type="button"
-                onClick={() => onRemove(item.id)}
-                aria-label={`Remove ${item.name}`}
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-500"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            ) : (
-              item.previewUrl && (
-                <a
-                  href={item.previewUrl}
-                  download={item.name}
-                  className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
-                >
-                  Open
-                </a>
-              )
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 export default function AttachmentUploader({ attachments = [], onChange }) {
@@ -106,22 +26,40 @@ export default function AttachmentUploader({ attachments = [], onChange }) {
     const incoming = Array.from(fileList || []);
     if (incoming.length === 0) return;
 
+    if (attachments.length + incoming.length > ATTACHMENT_RULES.maxFilesPerTicket) {
+      showToast({
+        type: 'warning',
+        title: `Max ${ATTACHMENT_RULES.maxFilesPerTicket} Attachments`,
+        message: `Backend permits up to ${ATTACHMENT_RULES.maxFilesPerTicket} files per ticket.`,
+      });
+      return;
+    }
+
     const accepted = [];
     for (const file of incoming) {
-      if (file.size > MAX_ATTACHMENT_BYTES) {
+      const ext = `.${file.name.split('.').pop()?.toLowerCase() || ''}`;
+      if (!ATTACHMENT_RULES.allowedExtensions.includes(ext)) {
         showToast({
           type: 'error',
-          title: 'File Exceeds 100 MB Limit',
-          message: `"${file.name}" is ${formatFileSize(file.size)}. Maximum allowed size is ${MAX_ATTACHMENT_SIZE_MB} MB.`,
+          title: 'Unsupported File Type',
+          message: `"${file.name}" is not allowed. Accepted formats: JPG, JPEG, PNG, WEBP, PDF.`,
+        });
+        continue;
+      }
+      if (file.size > ATTACHMENT_RULES.maxFileSizeBytes) {
+        showToast({
+          type: 'error',
+          title: `File Exceeds ${ATTACHMENT_RULES.maxFileSizeMB} MB Limit`,
+          message: `"${file.name}" is ${formatFileSize(file.size)}. Max allowed is ${ATTACHMENT_RULES.maxFileSizeMB} MB.`,
         });
         continue;
       }
 
       accepted.push({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name: file.name,
         size: file.size,
-        mimeType: file.type || 'application/octet-stream',
+        mimeType: file.type,
         kind: detectAttachmentKind(file),
         previewUrl: URL.createObjectURL(file),
         file,
@@ -135,20 +73,18 @@ export default function AttachmentUploader({ attachments = [], onChange }) {
 
   const handleRemove = (id) => {
     const target = attachments.find((a) => a.id === id);
-    if (target?.previewUrl) {
-      URL.revokeObjectURL(target.previewUrl);
-    }
+    if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
     onChange(attachments.filter((a) => a.id !== id));
   };
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-          Photo, Video or File Attachments (Optional)
+      <div className="flex items-center justify-between gap-2">
+        <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+          Evidence Attachments (Optional)
         </label>
-        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">
-          Max {MAX_ATTACHMENT_SIZE_MB} MB per file
+        <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+          Max {ATTACHMENT_RULES.maxFilesPerTicket} files · {ATTACHMENT_RULES.maxFileSizeMB} MB each
         </span>
       </div>
 
@@ -163,40 +99,24 @@ export default function AttachmentUploader({ attachments = [], onChange }) {
           setIsDragging(false);
           processFiles(e.dataTransfer.files);
         }}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed p-5 text-center transition ${
+        className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed p-5 text-center transition ${
           isDragging
-            ? 'border-brand-primary bg-brand-primary/10'
-            : 'border-slate-300 bg-slate-50/70 hover:border-brand-primary/50 dark:border-white/20 dark:bg-white/5'
+            ? 'border-brand-primary bg-brand-primary/5'
+            : 'border-zinc-300 bg-zinc-50/70 hover:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-900/50 dark:hover:border-zinc-600'
         }`}
       >
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-primary/15 text-brand-primary dark:text-rose-300">
-          <UploadCloud className="h-5 w-5" />
-        </div>
-
-        <p className="mt-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
-          Click to upload or drag &amp; drop photos, videos, or any files
+        <UploadCloud className="h-5 w-5 text-zinc-500 dark:text-zinc-400" />
+        <p className="mt-2 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+          Click to upload or drag &amp; drop evidence
         </p>
-        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-          Supports PNG, JPG, JPEG, WEBP, MP4, MOV, WEBM, PDF, DOC &amp; any file up to{' '}
-          <strong>100 MB</strong> (<code className="font-mono">/tickets/:id/attachments/</code>)
+        <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+          JPG, JPEG, PNG, WEBP or PDF (magic-byte validated on server)
         </p>
-
-        <div className="mt-3 flex flex-wrap justify-center gap-2 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 shadow-sm dark:bg-slate-900/80">
-            <ImagePlus className="h-3 w-3 text-emerald-500" /> Photos (PNG/JPG)
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 shadow-sm dark:bg-slate-900/80">
-            <Film className="h-3 w-3 text-amber-500" /> Videos (MP4/MOV)
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 shadow-sm dark:bg-slate-900/80">
-            <Paperclip className="h-3 w-3 text-sky-500" /> Any File (PDF/DOC/ZIP)
-          </span>
-        </div>
 
         <input
           type="file"
           multiple
-          accept="image/*,video/*,.pdf,.doc,.docx,.txt,.zip,.csv,.xlsx,*/*"
+          accept=".jpg,.jpeg,.png,.webp,.pdf"
           className="hidden"
           onChange={(e) => {
             processFiles(e.target.files);
@@ -205,7 +125,44 @@ export default function AttachmentUploader({ attachments = [], onChange }) {
         />
       </label>
 
-      <AttachmentPreviewGrid attachments={attachments} onRemove={handleRemove} />
+      {attachments.length > 0 && (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {attachments.map((item) => (
+            <div
+              key={item.id}
+              className="flex items-center justify-between gap-2.5 rounded-lg border border-zinc-200 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                {item.kind === 'image' && item.previewUrl ? (
+                  <img
+                    src={item.previewUrl}
+                    alt={item.name}
+                    className="h-10 w-10 shrink-0 rounded object-cover"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                    {item.kind === 'image' ? <ImagePlus className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                    {item.name}
+                  </p>
+                  <p className="font-mono text-[10px] text-zinc-500">{formatFileSize(item.size)}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleRemove(item.id)}
+                className="rounded p-1.5 text-zinc-400 hover:bg-rose-500/10 hover:text-rose-500"
+                aria-label={`Remove ${item.name}`}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
