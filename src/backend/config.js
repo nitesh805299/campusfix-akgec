@@ -2,9 +2,11 @@
  * CampusFix Backend Configuration & Domain Enums
  * Matches live OpenAPI 3.0.3 schema at https://campusfix-14vy.onrender.com/api/docs/
  */
+const rawBaseUrl =
+  import.meta.env.VITE_API_BASE_URL || 'https://campusfix-14vy.onrender.com/api/v1';
+
 export const BACKEND_CONFIG = {
-  apiBaseUrl:
-    import.meta.env.VITE_API_BASE_URL || 'https://campusfix-14vy.onrender.com/api/v1',
+  apiBaseUrl: rawBaseUrl.replace(/\/+$/, ''),
   healthUrl:
     import.meta.env.VITE_API_HEALTH_URL || 'https://campusfix-14vy.onrender.com/api/health/',
   docsUrl:

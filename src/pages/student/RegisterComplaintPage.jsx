@@ -1,15 +1,39 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Loader2, MapPin, SearchCheck, Send } from 'lucide-react';
+import { getRoleBasePath } from '@/config/college';
+import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { usePortalData } from '@/context/PortalDataContext';
+import { MOCK_CATEGORIES, MOCK_LOCATIONS } from '@/data/mockPortalData';
 import AttachmentUploader from '@/components/dashboard/AttachmentUploader';
+
+const FALLBACK_CATEGORIES = MOCK_CATEGORIES.filter((c) => c.isActive !== false).map((c) => ({
+  id: c.id,
+  name: c.name,
+  default_priority: c.defaultPriority || 'MEDIUM',
+  department: c.department,
+  evidence_required: c.evidenceRequired,
+  is_active: true,
+  isDummy: true,
+}));
+
+const FALLBACK_LOCATIONS = MOCK_LOCATIONS.map((l) => ({
+  id: l.id,
+  label: l.label,
+  block: l.block,
+  location_code: l.code,
+  is_active: true,
+  isDummy: true,
+}));
 
 export default function RegisterComplaintPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const { categories, locations, checkDuplicateComplaints, registerComplaint } = usePortalData();
+  const basePath = getRoleBasePath(user?.role);
 
   const [form, setForm] = useState({
     title: '',
@@ -22,15 +46,19 @@ export default function RegisterComplaintPage() {
   const [checkingDupes, setCheckingDupes] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const activeCategories = categories.filter((c) => c.is_active !== false);
-  const activeLocations = locations.filter((l) => l.is_active !== false);
+  const backendCategories = categories.filter((c) => c.is_active !== false);
+  const backendLocations = locations.filter((l) => l.is_active !== false);
+  const usingDummyCategories = backendCategories.length === 0;
+  const usingDummyLocations = backendLocations.length === 0;
+  const activeCategories = usingDummyCategories ? FALLBACK_CATEGORIES : backendCategories;
+  const activeLocations = usingDummyLocations ? FALLBACK_LOCATIONS : backendLocations;
 
   const handleCheckDuplicates = async () => {
-    if (!form.title.trim() || !form.categoryId || !form.locationId) {
+    if (form.title.trim().length < 5 || !form.categoryId || !form.locationId) {
       showToast({
         type: 'warning',
         title: 'Fill Title, Category & Location',
-        message: 'Backend duplicate detection requires title, category, and location.',
+        message: 'Backend duplicate detection requires title (min 5 chars), category, and location.',
       });
       return;
     }
@@ -52,11 +80,11 @@ export default function RegisterComplaintPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.title.trim() || form.title.trim().length > 200) {
+    if (form.title.trim().length < 5 || form.title.trim().length > 200) {
       showToast({
         type: 'error',
         title: 'Invalid Title',
-        message: 'Issue title is required (max 200 characters).',
+        message: 'Issue title must be between 5 and 200 characters.',
       });
       return;
     }
@@ -68,11 +96,11 @@ export default function RegisterComplaintPage() {
       });
       return;
     }
-    if (!form.description.trim()) {
+    if (form.description.trim().length < 10) {
       showToast({
         type: 'error',
-        title: 'Missing Description',
-        message: 'Describe the issue clearly.',
+        title: 'Description Too Short',
+        message: 'Please provide a detailed description (at least 10 characters).',
       });
       return;
     }
@@ -83,9 +111,11 @@ export default function RegisterComplaintPage() {
       showToast({
         type: 'success',
         title: `Ticket ${created?.ticket_code || 'Submitted'}`,
-        message: 'Registered successfully with derived SLA policy.',
+        message: created?.isDummyPreview
+          ? 'Saved locally using sample category/location (no live master data configured yet).'
+          : 'Registered successfully with derived SLA policy.',
       });
-      navigate('/student/complaints');
+      navigate(`${basePath}/complaints`);
     } catch (err) {
       showToast({
         type: 'error',
@@ -159,6 +189,11 @@ export default function RegisterComplaintPage() {
                   </option>
                 ))}
               </select>
+              {usingDummyCategories && (
+                <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                  Showing sample categories (no live categories found).
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -180,6 +215,11 @@ export default function RegisterComplaintPage() {
                   ))}
                 </select>
               </div>
+              {usingDummyLocations && (
+                <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                  Showing sample locations (no live locations found).
+                </p>
+              )}
             </div>
           </div>
 

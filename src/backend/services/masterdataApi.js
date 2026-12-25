@@ -7,6 +7,11 @@ export const masterdataApi = {
     return Array.isArray(data) ? data : data?.results || [];
   },
 
+  async getDepartment(id) {
+    const { data } = await httpClient.get(API_ENDPOINTS.MASTERDATA.DEPARTMENT_DETAIL(id));
+    return data;
+  },
+
   async createDepartment(payload) {
     const { data } = await httpClient.post(API_ENDPOINTS.MASTERDATA.DEPARTMENTS, payload);
     return data;
@@ -22,6 +27,11 @@ export const masterdataApi = {
     return Array.isArray(data) ? data : data?.results || [];
   },
 
+  async getLocation(id) {
+    const { data } = await httpClient.get(API_ENDPOINTS.MASTERDATA.LOCATION_DETAIL(id));
+    return data;
+  },
+
   async createLocation(payload) {
     const { data } = await httpClient.post(API_ENDPOINTS.MASTERDATA.LOCATIONS, payload);
     return data;
@@ -35,6 +45,11 @@ export const masterdataApi = {
   async listCategories(params = {}) {
     const { data } = await httpClient.get(API_ENDPOINTS.MASTERDATA.CATEGORIES, { params });
     return Array.isArray(data) ? data : data?.results || [];
+  },
+
+  async getCategory(id) {
+    const { data } = await httpClient.get(API_ENDPOINTS.MASTERDATA.CATEGORY_DETAIL(id));
+    return data;
   },
 
   async createCategory(payload) {

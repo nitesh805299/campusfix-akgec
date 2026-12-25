@@ -145,10 +145,12 @@ export default function LoginPage() {
             <p className="mb-2 text-center text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Quick UI Role Preview (Demo Without Login)
             </p>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {[
                 { role: ROLES.STUDENT, label: 'Student' },
-                { role: ROLES.MANAGEMENT, label: 'Staff / Tech' },
+                { role: ROLES.FACULTY, label: 'Faculty' },
+                { role: ROLES.STAFF, label: 'Staff' },
+                { role: ROLES.TECHNICIAN, label: 'Technician' },
                 { role: ROLES.COORDINATOR, label: 'Coordinator' },
                 { role: ROLES.ADMIN, label: 'Admin' },
               ].map((item) => (

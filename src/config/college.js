@@ -36,13 +36,32 @@ export function mapBackendUserTypeToRole(userType = 'STUDENT', isSuperuser = fal
     case 'COORDINATOR':
       return ROLES.COORDINATOR;
     case 'TECHNICIAN':
+      return ROLES.TECHNICIAN;
     case 'STAFF':
     case 'MANAGEMENT':
-      return ROLES.MANAGEMENT;
+      return ROLES.STAFF;
     case 'FACULTY':
       return ROLES.FACULTY;
     case 'STUDENT':
     default:
       return ROLES.STUDENT;
+  }
+}
+
+export function getRoleBasePath(role) {
+  switch (role) {
+    case ROLES.ADMIN:
+      return '/admin';
+    case ROLES.COORDINATOR:
+      return '/coordinator';
+    case ROLES.TECHNICIAN:
+      return '/technician';
+    case ROLES.STAFF:
+      return '/staff';
+    case ROLES.FACULTY:
+      return '/faculty';
+    case ROLES.STUDENT:
+    default:
+      return '/student';
   }
 }

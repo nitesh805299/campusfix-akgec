@@ -1,12 +1,14 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ROLES } from '@/config/college';
+import { getDefaultRouteForRole } from '@/context/AuthContext';
+import { useAuth } from '@/hooks/useAuth';
 import ProtectedRoute from '@/routes/ProtectedRoute';
 
 // Auth
 import LoginPage from '@/pages/auth/LoginPage';
 import SignupPage from '@/pages/auth/SignupPage';
 
-// Student / Faculty Portal
+// Student Portal
 import StudentLayout from '@/pages/student/StudentLayout';
 import StudentDashboardPage from '@/pages/student/StudentDashboardPage';
 import RegisterComplaintPage from '@/pages/student/RegisterComplaintPage';
@@ -18,14 +20,27 @@ import {
   StudentProfilePage,
 } from '@/pages/student/StudentSubPages';
 
-// Staff / Technician Portal
-import ManagementLayout from '@/pages/management/ManagementLayout';
+// Faculty Portal
+import FacultyLayout from '@/pages/faculty/FacultyLayout';
+import { FacultyDashboardPage } from '@/pages/faculty/FacultyPages';
+
+// Staff Portal
+import StaffLayout from '@/pages/staff/StaffLayout';
 import {
-  ManagementDashboardPage,
-  ManagementNotificationsPage,
-  ManagementProfilePage,
-  ManagementQueuePage,
-} from '@/pages/management/ManagementPages';
+  StaffDashboardPage,
+  StaffNotificationsPage,
+  StaffProfilePage,
+  StaffQueuePage,
+} from '@/pages/staff/StaffPages';
+
+// Technician Portal
+import TechnicianLayout from '@/pages/technician/TechnicianLayout';
+import {
+  TechnicianDashboardPage,
+  TechnicianNotificationsPage,
+  TechnicianProfilePage,
+  TechnicianQueuePage,
+} from '@/pages/technician/TechnicianPages';
 
 // Department Coordinator Portal
 import CoordinatorLayout from '@/pages/coordinator/CoordinatorLayout';
@@ -51,6 +66,12 @@ import {
   AdminReportsPage,
 } from '@/pages/admin/AdminSubPages';
 
+function LegacyManagementRedirect() {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={getDefaultRouteForRole(user.role)} replace />;
+}
+
 export default function AppRouter() {
   return (
     <BrowserRouter>
@@ -60,32 +81,54 @@ export default function AppRouter() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
 
-        {/* Student & Faculty Portal */}
-        <Route element={<ProtectedRoute allowedRoles={[ROLES.STUDENT, ROLES.FACULTY]} />}>
+        {/* Student Portal */}
+        <Route element={<ProtectedRoute allowedRoles={[ROLES.STUDENT]} />}>
           <Route path="/student" element={<StudentLayout />}>
             <Route index element={<StudentDashboardPage />} />
             <Route path="register" element={<RegisterComplaintPage />} />
-            <Route path="complaints" element={<MyComplaintsPage />} />
+            <Route path="complaints" element={<MyComplaintsPage basePath="/student" />} />
             <Route path="common-area" element={<StudentCommonAreaPage />} />
-            <Route path="categories" element={<StudentCategoriesPage />} />
+            <Route path="categories" element={<StudentCategoriesPage basePath="/student" />} />
             <Route path="notifications" element={<StudentNotificationsPage />} />
             <Route path="profile" element={<StudentProfilePage />} />
           </Route>
         </Route>
 
-        {/* Staff & Technician Portal */}
-        <Route
-          element={
-            <ProtectedRoute allowedRoles={[ROLES.MANAGEMENT, ROLES.STAFF, ROLES.TECHNICIAN]} />
-          }
-        >
-          <Route path="/management" element={<ManagementLayout />}>
-            <Route index element={<ManagementDashboardPage />} />
-            <Route path="queue" element={<ManagementQueuePage />} />
-            <Route path="notifications" element={<ManagementNotificationsPage />} />
-            <Route path="profile" element={<ManagementProfilePage />} />
+        {/* Faculty Portal */}
+        <Route element={<ProtectedRoute allowedRoles={[ROLES.FACULTY]} />}>
+          <Route path="/faculty" element={<FacultyLayout />}>
+            <Route index element={<FacultyDashboardPage />} />
+            <Route path="register" element={<RegisterComplaintPage />} />
+            <Route path="complaints" element={<MyComplaintsPage basePath="/faculty" />} />
+            <Route path="common-area" element={<StudentCommonAreaPage />} />
+            <Route path="categories" element={<StudentCategoriesPage basePath="/faculty" />} />
+            <Route path="notifications" element={<StudentNotificationsPage />} />
+            <Route path="profile" element={<StudentProfilePage />} />
           </Route>
         </Route>
+
+        {/* Staff Portal */}
+        <Route element={<ProtectedRoute allowedRoles={[ROLES.STAFF]} />}>
+          <Route path="/staff" element={<StaffLayout />}>
+            <Route index element={<StaffDashboardPage />} />
+            <Route path="queue" element={<StaffQueuePage />} />
+            <Route path="notifications" element={<StaffNotificationsPage />} />
+            <Route path="profile" element={<StaffProfilePage />} />
+          </Route>
+        </Route>
+
+        {/* Technician Portal */}
+        <Route element={<ProtectedRoute allowedRoles={[ROLES.TECHNICIAN]} />}>
+          <Route path="/technician" element={<TechnicianLayout />}>
+            <Route index element={<TechnicianDashboardPage />} />
+            <Route path="queue" element={<TechnicianQueuePage />} />
+            <Route path="notifications" element={<TechnicianNotificationsPage />} />
+            <Route path="profile" element={<TechnicianProfilePage />} />
+          </Route>
+        </Route>
+
+        {/* Legacy /management redirect */}
+        <Route path="/management/*" element={<LegacyManagementRedirect />} />
 
         {/* Department Coordinator Portal */}
         <Route element={<ProtectedRoute allowedRoles={[ROLES.COORDINATOR]} />}>

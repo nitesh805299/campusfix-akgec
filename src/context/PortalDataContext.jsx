@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   analyticsApi,
+  checkBackendHealth,
   masterdataApi,
   notificationsApi,
   slaApi,
@@ -59,10 +60,12 @@ export function PortalDataProvider({ children }) {
   const [tickets, setTickets] = useState([]);
   const [queueMeta, setQueueMeta] = useState({ count: 0, next: null, previous: null });
   const [commonAreaTickets, setCommonAreaTickets] = useState([]);
+  const [commonAreaMeta, setCommonAreaMeta] = useState({ count: 0, next: null, previous: null });
   const [assignees, setAssignees] = useState([]);
   const [usersList, setUsersList] = useState([]);
   const [slaPolicies, setSlaPolicies] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [notificationsMeta, setNotificationsMeta] = useState({ count: 0, next: null, previous: null });
   const [unreadCount, setUnreadCount] = useState(0);
   const [analyticsSummary, setAnalyticsSummary] = useState(null);
   const [departmentAnalytics, setDepartmentAnalytics] = useState([]);
@@ -141,7 +144,7 @@ export function PortalDataProvider({ children }) {
         id: s.id,
         full_name: s.fullName,
         employee_student_id: s.employeeId,
-        user_type: s.userType,
+        user_type: s.userType === 'SUPERVISOR' ? 'STAFF' : s.userType,
         phone: s.phone,
         active_ticket_count: s.activeTasks,
       }))
@@ -161,7 +164,7 @@ export function PortalDataProvider({ children }) {
         full_name: s.fullName,
         employee_student_id: s.employeeId,
         phone: s.phone,
-        user_type: s.userType,
+        user_type: s.userType === 'SUPERVISOR' ? 'STAFF' : s.userType,
         is_active: s.isActive,
         created_at: '2026-10-01T10:00:00Z',
       })),
@@ -191,7 +194,7 @@ export function PortalDataProvider({ children }) {
     const roleNotifs =
       role === ROLES.ADMIN || role === ROLES.COORDINATOR
         ? MOCK_NOTIFICATIONS.admin
-        : role === ROLES.MANAGEMENT
+        : role === ROLES.STAFF || role === ROLES.TECHNICIAN
           ? MOCK_NOTIFICATIONS.management
           : MOCK_NOTIFICATIONS.student;
     const mappedNotifs = roleNotifs.map((n) => ({
@@ -242,7 +245,7 @@ export function PortalDataProvider({ children }) {
         user_id: s.id,
         full_name: s.fullName,
         employee_student_id: s.employeeId,
-        user_type: s.userType,
+        user_type: s.userType === 'SUPERVISOR' ? 'STAFF' : s.userType,
         total_assigned: s.activeTasks + s.completedTasks,
         active_assigned: s.activeTasks,
         resolved_count: s.completedTasks,
@@ -306,15 +309,43 @@ export function PortalDataProvider({ children }) {
 
       if (commonRes.status === 'fulfilled') {
         const ca = commonRes.value;
-        setCommonAreaTickets(Array.isArray(ca?.results) ? ca.results : Array.isArray(ca) ? ca : []);
+        const rows = Array.isArray(ca?.results) ? ca.results : Array.isArray(ca) ? ca : [];
+        setCommonAreaMeta({ count: ca?.count ?? rows.length, next: ca?.next || null, previous: ca?.previous || null });
+        if (rows.length > 0 && (isReporter || isAdmin)) {
+          const upvoteResults = await Promise.allSettled(
+            rows.map((item) => ticketsApi.getUpvote(item.id))
+          );
+          setCommonAreaTickets(
+            rows.map((item, idx) => {
+              const uv = upvoteResults[idx];
+              if (uv?.status === 'fulfilled' && uv.value) {
+                return {
+                  ...item,
+                  upvote_count: uv.value.upvote_count ?? item.upvote_count,
+                  has_upvoted: Boolean(uv.value.has_upvoted),
+                };
+              }
+              return item;
+            })
+          );
+        } else {
+          setCommonAreaTickets(rows);
+        }
       }
 
       if (notifRes.status === 'fulfilled') {
         const n = notifRes.value;
-        setNotifications(Array.isArray(n?.results) ? n.results : Array.isArray(n) ? n : []);
+        const rows = Array.isArray(n?.results) ? n.results : Array.isArray(n) ? n : [];
+        setNotifications(rows);
+        setNotificationsMeta({ count: n?.count ?? rows.length, next: n?.next || null, previous: n?.previous || null });
       }
       if (unreadRes.status === 'fulfilled') setUnreadCount(unreadRes.value);
       if (summaryRes.status === 'fulfilled') setAnalyticsSummary(summaryRes.value);
+
+      // SLA policies are readable by all authenticated users (IsCampusAdminOrReadOnly)
+      if (!isAdmin) {
+        slaApi.listPolicies({ is_active: true }).then(setSlaPolicies).catch(() => {});
+      }
 
       // Coordinator & Admin scoped calls
       if (isCoordOrAdmin) {
@@ -347,8 +378,11 @@ export function PortalDataProvider({ children }) {
   }, [refreshAll]);
 
   // --- Ticket Operations ---
+  const isUuid = (val) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(val || ''));
+
   const checkDuplicateComplaints = async ({ title, categoryId, locationId }) => {
-    if (backendConnected && !user?.isPreviewSession) {
+    if (backendConnected && !user?.isPreviewSession && isUuid(categoryId) && isUuid(locationId)) {
       return ticketsApi.checkDuplicates({ title, category: categoryId, location: locationId });
     }
     const matches = tickets.filter((t) => {
@@ -366,7 +400,8 @@ export function PortalDataProvider({ children }) {
   };
 
   const registerComplaint = async ({ title, description, categoryId, locationId, attachments = [] }) => {
-    if (backendConnected && !user?.isPreviewSession) {
+    const usesDummyMasterdata = !isUuid(categoryId) || !isUuid(locationId);
+    if (backendConnected && !user?.isPreviewSession && !usesDummyMasterdata) {
       await ticketsApi.createTicket({
         title: title.trim(),
         description: description.trim(),
@@ -376,7 +411,8 @@ export function PortalDataProvider({ children }) {
       const updatedMy = await ticketsApi.getMyTickets();
       const normalized = updatedMy.map(normalizeTicketFromApi);
       setTickets(normalized);
-      const newest = normalized[0];
+      const newest =
+        normalized.find((t) => t.title === title.trim()) || normalized[0];
       if (newest?.id && attachments.length > 0) {
         await Promise.allSettled(
           attachments
@@ -388,8 +424,12 @@ export function PortalDataProvider({ children }) {
       return newest || { id: 'created', ticket_code: 'NEW' };
     }
 
-    const cat = categories.find((c) => c.id === categoryId);
-    const loc = locations.find((l) => l.id === locationId);
+    const cat =
+      categories.find((c) => c.id === categoryId) ||
+      MOCK_CATEGORIES.find((c) => c.id === categoryId);
+    const loc =
+      locations.find((l) => l.id === locationId) ||
+      MOCK_LOCATIONS.find((l) => l.id === locationId);
     const newTicket = normalizeTicketFromApi({
       id: `CF-2026-${1043 + tickets.length}`,
       ticket_code: `CF-2026-${1043 + tickets.length}`,
@@ -400,12 +440,13 @@ export function PortalDataProvider({ children }) {
       location: locationId,
       location_name: loc?.label || formatLocationLabel(loc),
       department_name: cat?.department || 'Maintenance',
-      priority: cat?.default_priority || 'MEDIUM',
+      priority: cat?.default_priority || cat?.defaultPriority || 'MEDIUM',
       status: 'SUBMITTED',
       reporter_name: user?.fullName,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       attachments,
+      isDummyPreview: usesDummyMasterdata,
       activities: [
         {
           id: `act-${Date.now()}`,
@@ -423,10 +464,11 @@ export function PortalDataProvider({ children }) {
   };
 
   const getTicketDetail = async (ticketId) => {
-    if (backendConnected && !user?.isPreviewSession) {
-      const [detail, atts] = await Promise.all([
+    if (backendConnected && !user?.isPreviewSession && isUuid(ticketId)) {
+      const [detail, atts, escalations] = await Promise.all([
         ticketsApi.getTicketDetail(ticketId),
         ticketsApi.listAttachments(ticketId).catch(() => []),
+        ticketsApi.getEscalations(ticketId).catch(() => []),
       ]);
       let feedback = null;
       if (detail.status === 'RESOLVED' || detail.status === 'CLOSED') {
@@ -435,11 +477,156 @@ export function PortalDataProvider({ children }) {
       return {
         ...normalizeTicketFromApi(detail),
         attachments: atts,
+        escalations,
         feedback,
       };
     }
     const found = tickets.find((t) => t.id === ticketId);
     return found || null;
+  };
+
+  const fetchQueue = async (params = {}) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const q = await ticketsApi.getQueue(params);
+      const arr = Array.isArray(q?.results) ? q.results : Array.isArray(q) ? q : [];
+      const normalized = arr.map(normalizeTicketFromApi);
+      setTickets(normalized);
+      setQueueMeta({ count: q?.count ?? arr.length, next: q?.next || null, previous: q?.previous || null });
+      return normalized;
+    }
+    return tickets;
+  };
+
+  const fetchMyTickets = async (params = {}) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const arr = await ticketsApi.getMyTickets(params);
+      const normalized = (Array.isArray(arr) ? arr : []).map(normalizeTicketFromApi);
+      setTickets(normalized);
+      setQueueMeta({ count: normalized.length, next: null, previous: null });
+      return normalized;
+    }
+    return tickets;
+  };
+
+  const fetchCommonArea = async (params = {}) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const ca = await ticketsApi.getCommonAreaTickets(params);
+      const rows = Array.isArray(ca?.results) ? ca.results : Array.isArray(ca) ? ca : [];
+      setCommonAreaMeta({ count: ca?.count ?? rows.length, next: ca?.next || null, previous: ca?.previous || null });
+      const isReporterOrAdmin =
+        user?.role === ROLES.STUDENT || user?.role === ROLES.FACULTY || user?.role === ROLES.ADMIN;
+      if (rows.length > 0 && isReporterOrAdmin) {
+        const upvoteResults = await Promise.allSettled(rows.map((item) => ticketsApi.getUpvote(item.id)));
+        const enriched = rows.map((item, idx) => {
+          const uv = upvoteResults[idx];
+          if (uv?.status === 'fulfilled' && uv.value) {
+            return {
+              ...item,
+              upvote_count: uv.value.upvote_count ?? item.upvote_count,
+              has_upvoted: Boolean(uv.value.has_upvoted),
+            };
+          }
+          return item;
+        });
+        setCommonAreaTickets(enriched);
+        return enriched;
+      }
+      setCommonAreaTickets(rows);
+      return rows;
+    }
+    return commonAreaTickets;
+  };
+
+  const fetchNotifications = async (params = {}) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const n = await notificationsApi.listNotifications(params);
+      const rows = Array.isArray(n?.results) ? n.results : Array.isArray(n) ? n : [];
+      setNotifications(rows);
+      setNotificationsMeta({ count: n?.count ?? rows.length, next: n?.next || null, previous: n?.previous || null });
+      return rows;
+    }
+    return notifications;
+  };
+
+  const fetchUsers = async (params = {}) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const rows = await usersApi.listUsers(params);
+      setUsersList(rows);
+      return rows;
+    }
+    return usersList;
+  };
+
+  const getUserDetail = async (id) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      return usersApi.getUser(id);
+    }
+    return usersList.find((u) => u.id === id) || null;
+  };
+
+  const updateUser = async (id, payload) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const updated = await usersApi.updateUser(id, payload);
+      await refreshAll();
+      return updated;
+    }
+    setUsersList((prev) => prev.map((u) => (u.id === id ? { ...u, ...payload } : u)));
+    return null;
+  };
+
+  const getTicketComments = async (id, params = {}) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      return ticketsApi.getComments(id, params);
+    }
+    const found = tickets.find((t) => t.id === id);
+    const acts = found?.activities || [];
+    if (params.visibility) return acts.filter((a) => a.visibility === params.visibility);
+    return acts;
+  };
+
+  const getTicketEscalations = async (id) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      return ticketsApi.getEscalations(id);
+    }
+    return [];
+  };
+
+  const getTicketUpvote = async (id) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      return ticketsApi.getUpvote(id);
+    }
+    const found = commonAreaTickets.find((t) => t.id === id);
+    return {
+      ticket: id,
+      upvote_count: found?.upvote_count ?? 0,
+      has_upvoted: Boolean(found?.has_upvoted),
+    };
+  };
+
+  const listTicketAttachments = async (id, params = {}) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      return ticketsApi.listAttachments(id, params);
+    }
+    const found = tickets.find((t) => t.id === id);
+    return found?.attachments || [];
+  };
+
+  const fetchAssignees = async (params = {}) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const rows = await ticketsApi.getAssignees(params);
+      setAssignees(rows);
+      return rows;
+    }
+    return assignees;
+  };
+
+  const fetchAnalyticsSummary = async (params = {}) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const res = await analyticsApi.getSummary(params);
+      setAnalyticsSummary(res);
+      return res;
+    }
+    return analyticsSummary;
   };
 
   const assignTicket = async (ticketId, { assignee, message = '' }) => {
@@ -659,15 +846,80 @@ export function PortalDataProvider({ children }) {
     return created;
   };
 
-  const toggleSlaPolicyActive = async (policy) => {
+  const getDepartmentDetail = async (id) => {
     if (backendConnected && !user?.isPreviewSession) {
-      await slaApi.updatePolicy(policy.id, { is_active: !policy.is_active });
-      await refreshAll();
-      return;
+      return masterdataApi.getDepartment(id);
     }
-    setSlaPolicies((prev) =>
-      prev.map((p) => (p.id === policy.id ? { ...p, is_active: !p.is_active } : p))
+    return departments.find((d) => d.id === id) || null;
+  };
+
+  const updateDepartment = async (id, payload) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const updated = await masterdataApi.updateDepartment(id, payload);
+      await refreshAll();
+      return updated;
+    }
+    setDepartments((prev) => prev.map((d) => (d.id === id ? { ...d, ...payload } : d)));
+    return null;
+  };
+
+  const getLocationDetail = async (id) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      return masterdataApi.getLocation(id);
+    }
+    return locations.find((l) => l.id === id) || null;
+  };
+
+  const updateLocation = async (id, payload) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const updated = await masterdataApi.updateLocation(id, payload);
+      await refreshAll();
+      return updated;
+    }
+    setLocations((prev) =>
+      prev.map((l) =>
+        l.id === id ? { ...l, ...payload, label: formatLocationLabel({ ...l, ...payload }) } : l
+      )
     );
+    return null;
+  };
+
+  const getCategoryDetail = async (id) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      return masterdataApi.getCategory(id);
+    }
+    return categories.find((c) => c.id === id) || null;
+  };
+
+  const updateCategory = async (id, payload) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const updated = await masterdataApi.updateCategory(id, payload);
+      await refreshAll();
+      return updated;
+    }
+    setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, ...payload } : c)));
+    return null;
+  };
+
+  const getSlaPolicyDetail = async (id) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      return slaApi.getPolicy(id);
+    }
+    return slaPolicies.find((p) => p.id === id) || null;
+  };
+
+  const updateSlaPolicy = async (id, payload) => {
+    if (backendConnected && !user?.isPreviewSession) {
+      const updated = await slaApi.updatePolicy(id, payload);
+      await refreshAll();
+      return updated;
+    }
+    setSlaPolicies((prev) => prev.map((p) => (p.id === id ? { ...p, ...payload } : p)));
+    return null;
+  };
+
+  const toggleSlaPolicyActive = async (policy) => {
+    return updateSlaPolicy(policy.id, { is_active: !policy.is_active });
   };
 
   const changeUserRole = async (userId, userType) => {
@@ -703,18 +955,34 @@ export function PortalDataProvider({ children }) {
         tickets,
         queueMeta,
         commonAreaTickets,
+        commonAreaMeta,
         assignees,
         usersList,
         slaPolicies,
         notifications,
+        notificationsMeta,
         unreadCount,
         analyticsSummary,
         departmentAnalytics,
         technicianAnalytics,
         monthlyAnalytics,
+        checkBackendHealth,
+        fetchQueue,
+        fetchMyTickets,
+        fetchCommonArea,
+        fetchNotifications,
+        fetchUsers,
+        getUserDetail,
+        updateUser,
+        fetchAssignees,
+        fetchAnalyticsSummary,
         checkDuplicateComplaints,
         registerComplaint,
         getTicketDetail,
+        getTicketComments,
+        getTicketEscalations,
+        getTicketUpvote,
+        listTicketAttachments,
         assignTicket,
         updateTicketStatus,
         triageTicket,
@@ -728,9 +996,17 @@ export function PortalDataProvider({ children }) {
         markNotificationRead,
         markAllNotificationsRead,
         createDepartment,
+        getDepartmentDetail,
+        updateDepartment,
         createLocation,
+        getLocationDetail,
+        updateLocation,
         createCategory,
+        getCategoryDetail,
+        updateCategory,
         createSlaPolicy,
+        getSlaPolicyDetail,
+        updateSlaPolicy,
         toggleSlaPolicyActive,
         changeUserRole,
         toggleUserStatus,

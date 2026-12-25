@@ -8,8 +8,16 @@ import { usePortalData } from '@/context/PortalDataContext';
 import { useToast } from '@/hooks/useToast';
 
 export function AdminQueuePage() {
-  const { tickets } = usePortalData();
-  return <TicketQueueTable tickets={tickets} emptyTitle="No tickets in campus queue" />;
+  const { tickets, queueMeta, fetchQueue } = usePortalData();
+  return (
+    <TicketQueueTable
+      tickets={tickets}
+      emptyTitle="No tickets in campus queue"
+      showOverdueFilter
+      queueMeta={queueMeta}
+      onFetchQueue={fetchQueue}
+    />
+  );
 }
 
 export function AdminCommonAreaPage() {

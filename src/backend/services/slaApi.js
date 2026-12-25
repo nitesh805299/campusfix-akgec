@@ -7,6 +7,11 @@ export const slaApi = {
     return Array.isArray(data) ? data : data?.results || [];
   },
 
+  async getPolicy(id) {
+    const { data } = await httpClient.get(API_ENDPOINTS.TICKETS.SLA_POLICY_DETAIL(id));
+    return data;
+  },
+
   async createPolicy(payload) {
     const { data } = await httpClient.post(API_ENDPOINTS.TICKETS.SLA_POLICIES, payload);
     return data;

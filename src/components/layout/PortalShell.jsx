@@ -18,8 +18,12 @@ const ROLE_META = {
     label: 'Faculty / Reporter',
     bannerSlide: AKGEC_CAMPUS_SLIDES[0],
   },
-  management: {
-    label: 'Staff / Technician',
+  staff: {
+    label: 'Campus Staff',
+    bannerSlide: AKGEC_CAMPUS_SLIDES[3],
+  },
+  technician: {
+    label: 'Field Technician',
     bannerSlide: AKGEC_CAMPUS_SLIDES[3],
   },
   coordinator: {

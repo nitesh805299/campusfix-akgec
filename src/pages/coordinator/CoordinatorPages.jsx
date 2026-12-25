@@ -134,14 +134,23 @@ export function CoordinatorDashboardPage() {
 }
 
 export function CoordinatorQueuePage() {
-  const { tickets } = usePortalData();
-  return <TicketQueueTable tickets={tickets} emptyTitle="No departmental tickets" />;
+  const { tickets, queueMeta, fetchQueue } = usePortalData();
+  return (
+    <TicketQueueTable
+      tickets={tickets}
+      emptyTitle="No departmental tickets"
+      showOverdueFilter
+      queueMeta={queueMeta}
+      onFetchQueue={fetchQueue}
+    />
+  );
 }
 
 export function CoordinatorAnalyticsPage() {
   const { backendConnected, user } = useAuth();
-  const { departmentAnalytics, technicianAnalytics } = usePortalData();
+  const { departments, departmentAnalytics, technicianAnalytics, fetchAnalyticsSummary } = usePortalData();
 
+  const [departmentFilter, setDepartmentFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [deptRows, setDeptRows] = useState(null);
@@ -154,12 +163,14 @@ export function CoordinatorAnalyticsPage() {
     e.preventDefault();
     if (!backendConnected || user?.isPreviewSession) return;
     const params = {
+      ...(departmentFilter ? { department: departmentFilter } : {}),
       ...(fromDate ? { from_date: fromDate } : {}),
       ...(toDate ? { to_date: toDate } : {}),
     };
     const [d, t] = await Promise.all([
       analyticsApi.getDepartments(params),
       analyticsApi.getTechnicians(params),
+      fetchAnalyticsSummary(params),
     ]);
     setDeptRows(d);
     setTechRows(t);
@@ -171,6 +182,21 @@ export function CoordinatorAnalyticsPage() {
         onSubmit={handleFilter}
         className="flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/90"
       >
+        <div>
+          <label className="block text-[11px] font-semibold text-zinc-500">Department</label>
+          <select
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className="mt-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+          >
+            <option value="">All Departments</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </div>
         <div>
           <label className="block text-[11px] font-semibold text-zinc-500">From Date</label>
           <input
@@ -193,7 +219,7 @@ export function CoordinatorAnalyticsPage() {
           type="submit"
           className="rounded-lg bg-brand-primary px-4 py-2 text-xs font-semibold text-white hover:bg-brand-primary-hover"
         >
-          Apply Date Scope
+          Apply Scope
         </button>
       </form>
 
@@ -226,7 +252,9 @@ export function CoordinatorAnalyticsPage() {
                   <td className="px-4 py-3 font-mono text-emerald-600">{d.resolved_tickets}</td>
                   <td className="px-4 py-3 font-mono text-rose-600">{d.overdue_tickets}</td>
                   <td className="px-4 py-3 font-mono">
-                    {Number(d.avg_resolution_hours || 0).toFixed(1)}h
+                    {d.avg_resolution_hours != null
+                      ? `${Number(d.avg_resolution_hours).toFixed(1)}h`
+                      : '—'}
                   </td>
                 </tr>
               ))}
@@ -265,10 +293,14 @@ export function CoordinatorAnalyticsPage() {
                   <td className="px-4 py-3 font-mono text-amber-600">{tech.active_assigned}</td>
                   <td className="px-4 py-3 font-mono text-emerald-600">{tech.resolved_count}</td>
                   <td className="px-4 py-3 font-mono">
-                    <span className="inline-flex items-center gap-1 text-amber-500">
-                      <Star className="h-3 w-3 fill-amber-400" />
-                      {Number(tech.avg_feedback_rating || 0).toFixed(1)}
-                    </span>
+                    {tech.avg_feedback_rating != null ? (
+                      <span className="inline-flex items-center gap-1 text-amber-500">
+                        <Star className="h-3 w-3 fill-amber-400" />
+                        {Number(tech.avg_feedback_rating).toFixed(1)}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
                   </td>
                 </tr>
               ))}

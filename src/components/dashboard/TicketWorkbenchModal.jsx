@@ -22,11 +22,22 @@ import { useToast } from '@/hooks/useToast';
 import { usePortalData } from '@/context/PortalDataContext';
 import { formatFileSize } from './AttachmentUploader';
 
+function toLocalDateTimeInput(isoString) {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
   const { user } = useAuth();
   const { showToast } = useToast();
   const {
     getTicketDetail,
+    getTicketComments,
+    listTicketAttachments,
+    fetchAssignees,
     assignees,
     departments,
     categories,
@@ -50,6 +61,7 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
   const [commentVis, setCommentVis] = useState('PUBLIC');
   const [statusMessage, setStatusMessage] = useState('');
   const [selectedAssignee, setSelectedAssignee] = useState('');
+  const [assigneeRoleFilter, setAssigneeRoleFilter] = useState('ALL');
   const [assignMessage, setAssignMessage] = useState('');
   const [escalateReason, setEscalateReason] = useState('');
   const [rating, setRating] = useState(5);
@@ -58,14 +70,19 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
     priority: '',
     department: '',
     category: '',
+    due_at: '',
     is_common_area: false,
     message: '',
   });
   const [attVisibility, setAttVisibility] = useState('PUBLIC');
+  const [timelineFilter, setTimelineFilter] = useState('ALL');
+  const [attFilter, setAttFilter] = useState('ALL');
+  const [filteredActivities, setFilteredActivities] = useState(null);
+  const [filteredAttachments, setFilteredAttachments] = useState(null);
   const [busyAction, setBusyAction] = useState('');
 
   const isReporter = user?.role === ROLES.STUDENT || user?.role === ROLES.FACULTY;
-  const isStaff = user?.role === ROLES.MANAGEMENT;
+  const isStaff = user?.role === ROLES.STAFF || user?.role === ROLES.TECHNICIAN;
   const isCoordinator = user?.role === ROLES.COORDINATOR;
   const isAdmin = user?.role === ROLES.ADMIN;
   const isOperational = isStaff || isCoordinator || isAdmin;
@@ -76,12 +93,15 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
     try {
       const data = await getTicketDetail(ticketId);
       setDetail(data);
+      setFilteredActivities(null);
+      setFilteredAttachments(null);
       if (data) {
         setSelectedAssignee(data.assignee || '');
         setTriageForm({
           priority: data.priority || 'MEDIUM',
           department: data.department || '',
           category: data.category || '',
+          due_at: toLocalDateTimeInput(data.due_at),
           is_common_area: Boolean(data.is_common_area),
           message: '',
         });
@@ -100,12 +120,42 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
   useEffect(() => {
     if (isOpen && ticketId) {
       setTab('timeline');
+      setTimelineFilter('ALL');
+      setAttFilter('ALL');
       loadDetail();
     } else {
       setDetail(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, ticketId]);
+
+  const handleTimelineFilter = async (vis) => {
+    setTimelineFilter(vis);
+    if (!detail) return;
+    try {
+      const rows = await getTicketComments(
+        detail.id,
+        vis === 'ALL' ? {} : { visibility: vis }
+      );
+      setFilteredActivities(rows);
+    } catch (err) {
+      showToast({ type: 'error', title: 'Filter Failed', message: err.message });
+    }
+  };
+
+  const handleAttFilter = async (vis) => {
+    setAttFilter(vis);
+    if (!detail) return;
+    try {
+      const rows = await listTicketAttachments(
+        detail.id,
+        vis === 'ALL' ? {} : { visibility: vis }
+      );
+      setFilteredAttachments(rows);
+    } catch (err) {
+      showToast({ type: 'error', title: 'Filter Failed', message: err.message });
+    }
+  };
 
   const runAction = async (label, fn) => {
     setBusyAction(label);
@@ -177,14 +227,32 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
 
   const handleTriage = (e) => {
     e.preventDefault();
+    const payload = {};
+    if (triageForm.priority && triageForm.priority !== detail.priority) {
+      payload.priority = triageForm.priority;
+    }
+    if (triageForm.department && triageForm.department !== detail.department) {
+      payload.department = triageForm.department;
+    }
+    if (triageForm.category && triageForm.category !== detail.category) {
+      payload.category = triageForm.category;
+    }
+    if (triageForm.is_common_area !== Boolean(detail.is_common_area)) {
+      payload.is_common_area = triageForm.is_common_area;
+    }
+    const existingDue = toLocalDateTimeInput(detail.due_at);
+    if (triageForm.due_at !== existingDue) {
+      payload.due_at = triageForm.due_at ? new Date(triageForm.due_at).toISOString() : null;
+    }
+    if (triageForm.message.trim()) {
+      payload.message = triageForm.message.trim();
+    }
+    if (Object.keys(payload).length === 0) {
+      showToast({ type: 'warning', title: 'No Changes', message: 'Modify at least one triage field or add a note.' });
+      return;
+    }
     runAction('Triage', async () => {
-      await triageTicket(detail.id, {
-        priority: triageForm.priority,
-        ...(triageForm.department ? { department: triageForm.department } : {}),
-        ...(triageForm.category ? { category: triageForm.category } : {}),
-        is_common_area: triageForm.is_common_area,
-        ...(triageForm.message.trim() ? { message: triageForm.message.trim() } : {}),
-      });
+      await triageTicket(detail.id, payload);
       setTriageForm((p) => ({ ...p, message: '' }));
       showToast({ type: 'success', title: 'Triage Saved' });
     });
@@ -314,25 +382,26 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
                   </button>
                 )}
 
+                {(isStaff || isCoordinator || isAdmin) && detail.status === 'IN_PROGRESS' && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => handleStatusTransition('ON_HOLD', true)}
+                    className="rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-1.5 font-semibold text-orange-700 dark:text-orange-300"
+                  >
+                    Put On Hold
+                  </button>
+                )}
+
                 {isStaff && detail.status === 'IN_PROGRESS' && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={Boolean(busyAction)}
-                      onClick={() => handleStatusTransition('ON_HOLD', true)}
-                      className="rounded-lg border border-orange-500/40 bg-orange-500/10 px-3 py-1.5 font-semibold text-orange-700 dark:text-orange-300"
-                    >
-                      Put On Hold
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(busyAction)}
-                      onClick={() => handleStatusTransition('RESOLVED', true)}
-                      className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
-                    >
-                      Mark Resolved
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => handleStatusTransition('RESOLVED', true)}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Mark Resolved
+                  </button>
                 )}
 
                 {isStaff && detail.status === 'ON_HOLD' && (
@@ -399,11 +468,30 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
           {/* TAB 1: Timeline & Comments */}
           {tab === 'timeline' && (
             <div className="space-y-4">
+              {isOperational && (
+                <div className="flex items-center justify-end gap-1.5">
+                  <span className="text-[11px] text-zinc-500">Filter:</span>
+                  {['ALL', 'PUBLIC', 'INTERNAL'].map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => handleTimelineFilter(v)}
+                      className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                        timelineFilter === v
+                          ? 'bg-brand-primary text-white'
+                          : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="max-h-60 space-y-2.5 overflow-y-auto pr-1">
-                {(detail.activities || []).length === 0 ? (
+                {((filteredActivities ?? detail.activities) || []).length === 0 ? (
                   <p className="text-zinc-500">No activity entries yet.</p>
                 ) : (
-                  detail.activities.map((act) => (
+                  (filteredActivities ?? detail.activities).map((act) => (
                     <div
                       key={act.id}
                       className={`rounded-lg border p-3 ${
@@ -492,22 +580,41 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {isOperational && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-zinc-500">Visibility:</span>
-                    {['PUBLIC', 'INTERNAL'].map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setAttVisibility(v)}
-                        className={`rounded px-2 py-1 text-[10px] font-semibold ${
-                          attVisibility === v
-                            ? 'bg-brand-primary text-white'
-                            : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
-                        }`}
-                      >
-                        {v}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-zinc-500">View:</span>
+                      {['ALL', 'PUBLIC', 'INTERNAL'].map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => handleAttFilter(v)}
+                          className={`rounded px-2 py-1 text-[10px] font-semibold ${
+                            attFilter === v
+                              ? 'bg-brand-primary text-white'
+                              : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+                          }`}
+                        >
+                          {v}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-zinc-500">Upload as:</span>
+                      {['PUBLIC', 'INTERNAL'].map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => setAttVisibility(v)}
+                          className={`rounded px-2 py-1 text-[10px] font-semibold ${
+                            attVisibility === v
+                              ? 'bg-brand-primary text-white'
+                              : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+                          }`}
+                        >
+                          {v}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -523,13 +630,13 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
                 </label>
               </div>
 
-              {(detail.attachments || []).length === 0 ? (
+              {((filteredAttachments ?? detail.attachments) || []).length === 0 ? (
                 <p className="rounded-lg border border-dashed border-zinc-300 p-6 text-center text-zinc-500 dark:border-zinc-700">
                   No attachments uploaded for this ticket.
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {detail.attachments.map((att) => (
+                  {(filteredAttachments ?? detail.attachments).map((att) => (
                     <div
                       key={att.id}
                       className="flex items-center justify-between gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
@@ -579,9 +686,25 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
                     onSubmit={handleAssign}
                     className="space-y-2.5 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
                   >
-                    <p className="flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-white">
-                      <UserCheck className="h-4 w-4 text-brand-primary" />
-                      Assign / Reassign Staff or Technician
+                    <p className="flex items-center justify-between gap-2 font-semibold text-zinc-900 dark:text-white">
+                      <span className="flex items-center gap-1.5">
+                        <UserCheck className="h-4 w-4 text-brand-primary" />
+                        Assign / Reassign Staff or Technician
+                      </span>
+                      <select
+                        value={assigneeRoleFilter}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setAssigneeRoleFilter(next);
+                          fetchAssignees(next === 'ALL' ? {} : { user_type: next }).catch(() => {});
+                        }}
+                        aria-label="Filter assignable staff by role"
+                        className="rounded-md border border-zinc-300 bg-white px-2 py-0.5 text-[10px] font-medium dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                      >
+                        <option value="ALL">All Roles</option>
+                        <option value="STAFF">Staff</option>
+                        <option value="TECHNICIAN">Technician</option>
+                      </select>
                     </p>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <select
@@ -590,11 +713,15 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
                         className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
                       >
                         <option value="">Select eligible staff / technician</option>
-                        {assignees.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.full_name} ({a.user_type} · {a.active_ticket_count} active)
-                          </option>
-                        ))}
+                        {assignees
+                          .filter((a) =>
+                            assigneeRoleFilter === 'ALL' ? true : a.user_type === assigneeRoleFilter
+                          )
+                          .map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.full_name} ({a.user_type} · {a.active_ticket_count} active)
+                            </option>
+                          ))}
                       </select>
                       <input
                         type="text"
@@ -660,6 +787,22 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
                       ))}
                     </select>
                   </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <input
+                      type="datetime-local"
+                      value={triageForm.due_at}
+                      onChange={(e) => setTriageForm((p) => ({ ...p, due_at: e.target.value }))}
+                      aria-label="SLA due date"
+                      className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+                    />
+                    <input
+                      type="text"
+                      value={triageForm.message}
+                      onChange={(e) => setTriageForm((p) => ({ ...p, message: e.target.value }))}
+                      placeholder="Optional internal triage note..."
+                      className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
+                    />
+                  </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <label className="inline-flex items-center gap-2 text-zinc-700 dark:text-zinc-300">
                       <input
@@ -708,6 +851,32 @@ export default function TicketWorkbenchModal({ ticketId, isOpen, onClose }) {
                     </button>
                   </div>
                 </form>
+              )}
+
+              {(detail.escalations || []).length > 0 && (
+                <div className="space-y-2 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+                  <p className="font-semibold text-zinc-900 dark:text-white">
+                    Escalation History ({detail.escalations.length})
+                  </p>
+                  <div className="space-y-2">
+                    {detail.escalations.map((esc) => (
+                      <div
+                        key={esc.id}
+                        className="rounded-lg border border-rose-500/20 bg-rose-500/5 p-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-500">
+                          <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                            {esc.escalated_by_name || 'User'}
+                          </span>
+                          <span className="font-mono">
+                            {esc.created_at ? new Date(esc.created_at).toLocaleString('en-IN') : ''}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-zinc-700 dark:text-zinc-300">{esc.reason}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           )}

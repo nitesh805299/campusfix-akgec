@@ -10,17 +10,56 @@ export default function TicketQueueTable({
   emptyTitle = 'No tickets found',
   emptyDescription = 'Adjust search or filter criteria.',
   emptyAction = null,
+  showOverdueFilter = false,
+  queueMeta = null,
+  onFetchQueue = null,
 }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [activeTicketId, setActiveTicketId] = useState(null);
+  const [page, setPage] = useState(1);
+
+  const handleToggleOverdue = async () => {
+    const next = !overdueOnly;
+    setOverdueOnly(next);
+    setPage(1);
+    if (onFetchQueue) {
+      await onFetchQueue({
+        page: 1,
+        page_size: 20,
+        ...(next ? { is_overdue: true } : {}),
+        ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
+        ...(priorityFilter !== 'ALL' ? { priority: priorityFilter } : {}),
+        ...(search.trim() ? { search: search.trim() } : {}),
+      });
+    }
+  };
+
+  const handlePageChange = async (nextPage) => {
+    if (!onFetchQueue || nextPage < 1) return;
+    setPage(nextPage);
+    await onFetchQueue({
+      page: nextPage,
+      page_size: 20,
+      ...(overdueOnly ? { is_overdue: true } : {}),
+      ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
+      ...(priorityFilter !== 'ALL' ? { priority: priorityFilter } : {}),
+      ...(search.trim() ? { search: search.trim() } : {}),
+    });
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tickets
       .filter((t) => (statusFilter === 'ALL' ? true : t.status === statusFilter))
       .filter((t) => (priorityFilter === 'ALL' ? true : t.priority === priorityFilter))
+      .filter((t) => {
+        if (!overdueOnly) return true;
+        if (!t.due_at || ['RESOLVED', 'CLOSED'].includes(t.status)) return false;
+        return new Date(t.due_at) < new Date();
+      })
       .filter((t) => {
         if (!q) return true;
         return (
@@ -30,11 +69,15 @@ export default function TicketQueueTable({
           String(t.categoryName || t.category_name || '').toLowerCase().includes(q)
         );
       });
-  }, [tickets, search, statusFilter, priorityFilter]);
+  }, [tickets, search, statusFilter, priorityFilter, overdueOnly]);
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/90 md:grid-cols-4">
+      <div
+        className={`grid grid-cols-1 gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 dark:border-zinc-800 dark:bg-zinc-900/90 ${
+          showOverdueFilter ? 'md:grid-cols-5' : 'md:grid-cols-4'
+        }`}
+      >
         <div className="relative md:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
           <input
@@ -71,6 +114,20 @@ export default function TicketQueueTable({
             </option>
           ))}
         </select>
+
+        {showOverdueFilter && (
+          <button
+            type="button"
+            onClick={handleToggleOverdue}
+            className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+              overdueOnly
+                ? 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300'
+            }`}
+          >
+            {overdueOnly ? 'Overdue Only ✓' : 'Filter Overdue'}
+          </button>
+        )}
       </div>
 
       {filtered.length === 0 ? (
@@ -132,6 +189,32 @@ export default function TicketQueueTable({
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {queueMeta && (queueMeta.next || queueMeta.previous) && onFetchQueue && (
+        <div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-900/90">
+          <span className="text-zinc-500">
+            Page {page} · {queueMeta.count} total ticket(s)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!queueMeta.previous}
+              onClick={() => handlePageChange(page - 1)}
+              className="rounded-lg border border-zinc-200 px-3 py-1 font-semibold text-zinc-700 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={!queueMeta.next}
+              onClick={() => handlePageChange(page + 1)}
+              className="rounded-lg border border-zinc-200 px-3 py-1 font-semibold text-zinc-700 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200"
+            >
+              Next
+            </button>
           </div>
         </div>
       )}

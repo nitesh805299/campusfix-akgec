@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { ROLES, mapBackendUserTypeToRole } from '@/config/college';
+import { ROLES, getRoleBasePath, mapBackendUserTypeToRole } from '@/config/college';
 import { authApi, clearTokens, getAccessToken } from '@/backend';
 
 const AuthContext = createContext(null);
@@ -15,14 +15,34 @@ const PREVIEW_PERSONAS = {
     role: ROLES.STUDENT,
     isPreviewSession: true,
   },
-  [ROLES.MANAGEMENT]: {
+  [ROLES.FACULTY]: {
+    id: 'preview-faculty',
+    full_name: 'Dr. Neha Agarwal',
+    fullName: 'Dr. Neha Agarwal',
+    employee_student_id: 'FAC118',
+    phone: '9810334455',
+    user_type: 'FACULTY',
+    role: ROLES.FACULTY,
+    isPreviewSession: true,
+  },
+  [ROLES.STAFF]: {
+    id: 'preview-staff',
+    full_name: 'Mahesh Yadav',
+    fullName: 'Mahesh Yadav',
+    employee_student_id: 'STAFF312',
+    phone: '9891334422',
+    user_type: 'STAFF',
+    role: ROLES.STAFF,
+    isPreviewSession: true,
+  },
+  [ROLES.TECHNICIAN]: {
     id: 'preview-tech',
     full_name: 'Rajesh Kumar',
     fullName: 'Rajesh Kumar',
     employee_student_id: 'TECH104',
     phone: '9810445566',
     user_type: 'TECHNICIAN',
-    role: ROLES.MANAGEMENT,
+    role: ROLES.TECHNICIAN,
     isPreviewSession: true,
   },
   [ROLES.COORDINATOR]: {
@@ -64,12 +84,7 @@ export function normalizeUserObject(apiUser, isPreview = false) {
 }
 
 export function getDefaultRouteForRole(role) {
-  if (role === ROLES.ADMIN) return '/admin';
-  if (role === ROLES.COORDINATOR) return '/coordinator';
-  if (role === ROLES.MANAGEMENT || role === ROLES.STAFF || role === ROLES.TECHNICIAN) {
-    return '/management';
-  }
-  return '/student';
+  return getRoleBasePath(role);
 }
 
 export function AuthProvider({ children }) {

@@ -1,10 +1,50 @@
+import { useState } from 'react';
 import { Bell, CheckCheck, CircleDot } from 'lucide-react';
 import { usePortalData } from '@/context/PortalDataContext';
 import EmptyState from './EmptyState';
 
+const NOTIFICATION_TYPES = [
+  'TICKET_CREATED',
+  'TICKET_ASSIGNED',
+  'STATUS_CHANGED',
+  'COMMENT_ADDED',
+  'TICKET_ESCALATED',
+  'FEEDBACK_RECEIVED',
+  'GENERAL',
+];
+
 export default function NotificationsView() {
-  const { notifications, unreadCount, markNotificationRead, markAllNotificationsRead } =
-    usePortalData();
+  const {
+    notifications,
+    notificationsMeta,
+    unreadCount,
+    fetchNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+  } = usePortalData();
+
+  const [readFilter, setReadFilter] = useState('ALL');
+  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+
+  const applyFilters = (nextRead, nextType, nextPage = 1) => {
+    setReadFilter(nextRead);
+    setTypeFilter(nextType);
+    setPage(nextPage);
+    const params = { page: nextPage, page_size: 30 };
+    if (nextRead === 'READ') params.is_read = true;
+    if (nextRead === 'UNREAD') params.is_read = false;
+    if (nextType !== 'ALL') params.notification_type = nextType;
+    fetchNotifications(params).catch(() => {});
+  };
+
+  const visibleNotifications = notifications.filter((item) => {
+    const isRead = Boolean(item.is_read ?? item.read);
+    if (readFilter === 'READ' && !isRead) return false;
+    if (readFilter === 'UNREAD' && isRead) return false;
+    if (typeFilter !== 'ALL' && item.notification_type !== typeFilter) return false;
+    return true;
+  });
 
   return (
     <div className="space-y-4">
@@ -23,19 +63,44 @@ export default function NotificationsView() {
           </div>
         </div>
 
-        {unreadCount > 0 && (
-          <button
-            type="button"
-            onClick={markAllNotificationsRead}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-800"
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={readFilter}
+            onChange={(e) => applyFilters(e.target.value, typeFilter)}
+            className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
           >
-            <CheckCheck className="h-3.5 w-3.5" />
-            <span>Mark all read</span>
-          </button>
-        )}
+            <option value="ALL">All Status</option>
+            <option value="UNREAD">Unread</option>
+            <option value="READ">Read</option>
+          </select>
+
+          <select
+            value={typeFilter}
+            onChange={(e) => applyFilters(readFilter, e.target.value)}
+            className="rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+          >
+            <option value="ALL">All Types</option>
+            {NOTIFICATION_TYPES.map((nt) => (
+              <option key={nt} value={nt}>
+                {nt.replace(/_/g, ' ')}
+              </option>
+            ))}
+          </select>
+
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={markAllNotificationsRead}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              <span>Mark all read</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {notifications.length === 0 ? (
+      {visibleNotifications.length === 0 ? (
         <EmptyState
           icon={Bell}
           title="No notifications"
@@ -43,7 +108,7 @@ export default function NotificationsView() {
         />
       ) : (
         <div className="space-y-2.5">
-          {notifications.map((item) => {
+          {visibleNotifications.map((item) => {
             const isRead = Boolean(item.is_read ?? item.read);
             return (
               <div
@@ -90,6 +155,32 @@ export default function NotificationsView() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {notificationsMeta && (notificationsMeta.next || notificationsMeta.previous) && (
+        <div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs dark:border-zinc-800 dark:bg-zinc-900/90">
+          <span className="text-zinc-500">
+            Page {page} · {notificationsMeta.count} notification(s)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!notificationsMeta.previous}
+              onClick={() => applyFilters(readFilter, typeFilter, page - 1)}
+              className="rounded-lg border border-zinc-200 px-3 py-1 font-semibold text-zinc-700 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={!notificationsMeta.next}
+              onClick={() => applyFilters(readFilter, typeFilter, page + 1)}
+              className="rounded-lg border border-zinc-200 px-3 py-1 font-semibold text-zinc-700 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200"
+            >
+              Next
+            </button>
+          </div>
         </div>
       )}
     </div>

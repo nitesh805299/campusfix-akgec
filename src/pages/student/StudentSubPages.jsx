@@ -7,16 +7,17 @@ import ProfileView from '@/components/dashboard/ProfileView';
 import { PriorityBadge } from '@/components/dashboard/StatusBadge';
 import { usePortalData } from '@/context/PortalDataContext';
 
-export function MyComplaintsPage() {
-  const { tickets } = usePortalData();
+export function MyComplaintsPage({ basePath = '/student' }) {
+  const { tickets, fetchMyTickets } = usePortalData();
   return (
     <TicketQueueTable
       tickets={tickets}
       emptyTitle="No complaints submitted yet"
       emptyDescription="Submit your first campus maintenance complaint to track it here."
+      onFetchQueue={fetchMyTickets}
       emptyAction={
         <Link
-          to="/student/register"
+          to={`${basePath}/register`}
           className="rounded-lg bg-brand-primary px-4 py-2 text-xs font-semibold text-white"
         >
           New Complaint
@@ -30,7 +31,7 @@ export function StudentCommonAreaPage() {
   return <CommonAreaBoard />;
 }
 
-export function StudentCategoriesPage() {
+export function StudentCategoriesPage({ basePath = '/student' }) {
   const { categories } = usePortalData();
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -65,7 +66,7 @@ export function StudentCategoriesPage() {
                 <span className="text-zinc-400">Optional evidence</span>
               )}
               <Link
-                to={`/student/register?category=${cat.id}`}
+                to={`${basePath}/register?category=${cat.id}`}
                 className="inline-flex items-center gap-1 font-semibold text-brand-primary hover:underline dark:text-rose-400"
               >
                 <span>Report</span>
